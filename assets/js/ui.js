@@ -17,6 +17,17 @@ export function timeLeft(iso) {
   const d = Math.floor(ms / 86400000), h = Math.floor(ms / 3600000) % 24;
   return d >= 1 ? `${d} day${d === 1 ? "" : "s"} left` : `${h} hour${h === 1 ? "" : "s"} left`;
 }
+// "8d 04h 12m" style time left, used on campaign thumbnails
+export function countdown(iso) {
+  let ms = Math.max(0, new Date(iso).getTime() - Date.now());
+  const d = Math.floor(ms / 86400000), h = Math.floor(ms / 3600000) % 24, m = Math.floor(ms / 60000) % 60;
+  const p = (n) => String(n).padStart(2, "0");
+  return d ? `${d}d ${p(h)}h ${p(m)}m` : `${p(h)}h ${p(m)}m`;
+}
+export function tickCountdowns() {
+  const run = () => document.querySelectorAll("[data-countdown]").forEach((el) => (el.textContent = countdown(el.dataset.countdown)));
+  run(); setInterval(run, 20000);
+}
 export function startsIn(iso) {
   const ms = new Date(iso).getTime() - Date.now();
   const d = Math.ceil(ms / 86400000);
@@ -63,7 +74,7 @@ export function topReward(rewards) {
   if (pool) return { label: "Pool", value: money(pool.amount, pool.currency) };
   const b = rs.find((r) => r.type === "bounty"); if (b) return { label: "Per video", value: money(b.amount, b.currency) };
   const c = rs.find((r) => r.type === "commission"); if (c) return { label: "Commission", value: c.amount + "%" };
-  return { label: "Rewards", value: "See quest" };
+  return { label: "Rewards", value: "See campaign" };
 }
 
 /* ---------- header + sign-in ---------- */
@@ -77,12 +88,12 @@ export async function mountHeader(active) {
     <header class="topbar"><div class="wrap">
       <a class="logo" href="index.html" aria-label="Eden Creators home"><img class="logo-mark" src="assets/img/logo.png" alt="" width="40" height="40">Eden <span>Creators</span></a>
       <nav class="nav" aria-label="Main">
-        <a href="index.html#quests" ${active === "quests" ? 'aria-current="page"' : ""}>Quests</a>
+        <a href="index.html#quests" ${active === "quests" ? 'aria-current="page"' : ""}>Campaigns</a>
         <a href="index.html#how">How it works</a>
         <a href="index.html#faq">FAQ</a>
         ${admin ? '<a href="admin.html">Admin</a>' : ""}
       </nav>
-      ${user ? `<a class="user-chip" href="me.html" title="My quests"><span class="avatar">${esc(initials(user.email))}</span><span class="small">My quests</span></a>`
+      ${user ? `<a class="user-chip" href="me.html" title="My campaigns"><span class="avatar">${esc(initials(user.email))}</span><span class="small">My campaigns</span></a>`
              : '<button class="btn btn-sm" type="button" data-signin>Sign in</button>'}
     </div></header>`;
   ensureDialog();
@@ -122,7 +133,7 @@ function ensureDialog() {
 export function openSignIn(next) { ensureDialog(); if (next) dlg.dataset.next = next; dlg.showModal(); setTimeout(() => $("#signin-email", dlg).focus(), 30); }
 export async function doSignOut() { await signOut(); location.href = "index.html"; }
 
-/* Thumbnails from the Eden Ventures projects page, used as default quest covers */
+/* Thumbnails from the Eden Ventures projects page, used as default campaign covers */
 export const PROJECT_THUMBS = ["onnit", "apex-human", "maker", "citizenai", "chika", "movara", "paldo", "sidequest", "xentry"];
 export function coverFor(q) {
   if (safeUrl(q.cover_url)) return q.cover_url;
@@ -134,13 +145,13 @@ export function ticketHTML(q, opts = {}) {
   const st = opts.status;
   const top = topReward(q.rewards);
   const more = Math.max(0, (q.rewards || []).length - 1);
-  const when = st === "live" ? timeLeft(q.end_at) : st === "soon" ? startsIn(q.start_at) : "Ended " + fmtDate(q.end_at);
+  const when = st === "live" ? "Ends " + fmtDate(q.end_at) : st === "soon" ? "Opens " + fmtDate(q.start_at) : "Ended " + fmtDate(q.end_at);
   const cover = coverFor(q);
   return `<a class="ticket" href="quest.html?q=${encodeURIComponent(q.slug)}" style="--brand:${esc(q.brand?.color || "#86C633")}">
     <div class="ticket-cover">
       ${cover ? `<img src="${esc(cover)}" alt="" loading="lazy">` : `<span class="cover-fallback">${esc(q.brand?.name || "")}</span>`}
       <span class="ticket-brand">${brandDot(q.brand)}${esc(q.brand?.name || "")}</span>
-      <span class="status-tag ${st}">${st === "live" ? "Live" : st === "soon" ? "Upcoming" : "Ended"}</span>
+      <span class="status-tag ${st}">${st === "live" ? `<i class="dot"></i><span data-countdown="${esc(q.end_at)}">${esc(countdown(q.end_at))}</span> left` : st === "soon" ? esc(startsIn(q.start_at)) : "Ended"}</span>
       <div class="ticket-prize">
         <span class="stub-label">${esc(top.label)}</span>
         <span class="stub-value">${esc(top.value)}</span>

@@ -160,15 +160,15 @@ begin
     raise exception 'Submissions can''t be edited after sending. Message the team if something is wrong.';
   end if;
   select * into q from public.quests where id = new.quest_id;
-  if not found or not q.published then raise exception 'This quest isn''t open.'; end if;
-  if now() < q.start_at or now() > q.end_at then raise exception 'This quest isn''t accepting videos right now.'; end if;
+  if not found or not q.published then raise exception 'This campaign isn''t open.'; end if;
+  if now() < q.start_at or now() > q.end_at then raise exception 'This campaign isn''t accepting videos right now.'; end if;
   if not exists (select 1 from public.quest_joins where quest_id = new.quest_id and user_id = auth.uid()) then
-    raise exception 'Join the quest before submitting.';
+    raise exception 'Join the campaign before submitting.';
   end if;
   new.user_id := auth.uid();
   new.status := 'pending'; new.admin_note := ''; new.reviewed_at := null;
   if new.posted_on < (q.start_at at time zone 'Asia/Manila')::date or new.posted_on > (q.end_at at time zone 'Asia/Manila')::date then
-    raise exception 'The post date must be within the quest dates.';
+    raise exception 'The post date must be within the campaign dates.';
   end if;
   -- links must be real platform links
   if coalesce(new.tiktok, new.instagram, new.facebook, new.threads, new.youtube, new.x) is null then
@@ -182,7 +182,7 @@ begin
   if new.x is not null and new.x !~* '^https?://([a-z0-9-]+\.)*(x\.com|twitter\.com)(/|$)' then raise exception 'That X link doesn''t look right.'; end if;
   -- limits
   select count(*) into n from public.submissions where quest_id = new.quest_id and user_id = auth.uid();
-  if n >= q.max_videos_per_creator then raise exception 'You''ve reached the video limit for this quest.'; end if;
+  if n >= q.max_videos_per_creator then raise exception 'You''ve reached the video limit for this campaign.'; end if;
   select count(*) into n from public.submissions where user_id = auth.uid() and created_at > now() - interval '1 day';
   if n >= 20 then raise exception 'You''ve submitted a lot today. Try again tomorrow.'; end if;
   -- no duplicate links anywhere
@@ -212,7 +212,7 @@ language plpgsql security definer set search_path = public as $$
 declare q public.quests;
 begin
   select * into q from public.quests where id = new.quest_id;
-  if not found or not q.published or now() > q.end_at then raise exception 'This quest isn''t open.'; end if;
+  if not found or not q.published or now() > q.end_at then raise exception 'This campaign isn''t open.'; end if;
   new.user_id := auth.uid();
   return new;
 end $$;

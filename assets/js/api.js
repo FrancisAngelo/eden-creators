@@ -20,7 +20,7 @@ const must = ({ data, error }) => { if (error) throw new Error(error.message); r
 /* ======================================================================
    Demo store
    ====================================================================== */
-const DEMO_KEY = "eden_creators_demo_v1";
+const DEMO_KEY = "eden_creators_demo_v2";
 const day = 86400000;
 function seed() {
   const now = Date.now();
@@ -53,7 +53,30 @@ function seed() {
       summary: "Tell students how you found (or are finding) your first internship, and how Internly helps.",
       brief: "Share a real story: your first application, an interview, or what you wish you knew. Show Internly's listings on screen.",
       rules: "Be a student or recent graduate\nShow Internly on screen\nTag @internly.io and use #InternlyStory",
-      hashtags: ["#InternlyStory"], start_at: iso(now + 5 * day), end_at: iso(now + 40 * day) }),
+      hashtags: ["#InternlyStory"], start_at: iso(now - 2 * day), end_at: iso(now + 19 * day) }),
+    q({ id: "q6", slug: "onnit-taglish-hacks", brand_id: "b-onnit", title: "3 Onnit hacks in Taglish",
+      summary: "Teach three things you ask Onnit every week, in under a minute.",
+      brief: "List three real requests you send Onnit (a reminder, a translation, a quick budget) and show each answer on screen.",
+      rules: "Show your real Onnit chat\nThree hacks, one video\nUse #OnnitHacks",
+      hashtags: ["#OnnitHacks"], start_at: iso(now - 5 * day), end_at: iso(now + 2 * day + 7 * 3600000) }),
+    q({ id: "q7", slug: "apex-human-first-client", brand_id: "b-apex", title: "From lesson to first client",
+      summary: "Document the first week after an Apex Human course: what you built and who you pitched.",
+      brief: "Film day one to day seven. Keep it honest: what worked, what didn't, what you'd do again.",
+      rules: "Real progress only\nNo income promises\nUse #ApexWeekOne",
+      hashtags: ["#ApexWeekOne"], platforms: ["tiktok", "youtube", "facebook"], start_at: iso(now - 8 * day), end_at: iso(now + 13 * day) }),
+    q({ id: "q8", slug: "maker-deck-speedrun", brand_id: "b-maker", title: "Deck speedrun",
+      summary: "Time how fast Maker turns your rough notes into a finished pitch deck.",
+      brief: "Start a timer, paste your messy notes, and show the finished deck when it lands.",
+      rules: "Keep the timer on screen\nShow every slide\nUse #MakerSpeedrun",
+      hashtags: ["#MakerSpeedrun"], start_at: iso(now - 2 * day), end_at: iso(now + 5 * day + 3 * 3600000) }),
+    q({ id: "q9", slug: "internly-interview-tips", brand_id: "b-internly", title: "Interview tips I wish I knew",
+      summary: "Share one internship interview lesson and the Internly listing that got you there.",
+      brief: "One lesson, one story, one Internly listing on screen. Keep it under 45 seconds.",
+      rules: "Be a student or recent graduate\nShow Internly on screen\nUse #InternlyTips",
+      hashtags: ["#InternlyTips"], start_at: iso(now - 1 * day), end_at: iso(now + 27 * day) }),
+    q({ id: "q10", slug: "onnit-holiday-helper", brand_id: "b-onnit", title: "Onnit as your holiday helper",
+      summary: "Show Onnit planning gifts, budgets, and Noche Buena errands.",
+      hashtags: ["#OnnitHoliday"], start_at: iso(now + 6 * day), end_at: iso(now + 30 * day) }),
     q({ id: "q5", slug: "onnit-pilot", brand_id: "b-onnit", title: "Onnit pilot creators", summary: "Our first round of Onnit creator videos.",
       start_at: iso(now - 60 * day), end_at: iso(now - 20 * day) }),
   ];
@@ -69,6 +92,14 @@ function seed() {
     r("q3", "pool_share", { title: "Engagement pool", amount: 15000, sort: 2 }),
     r("q4", "bounty", { title: "Per approved video", amount: 200, quantity: 50, sort: 1 }),
     r("q4", "fixed_prize", { title: "Best story", amount: 3000, rank_from: 1, rank_to: 1, sort: 2 }),
+    r("q6", "bounty", { title: "Per approved video", amount: 250, quantity: 60, sort: 1 }),
+    r("q6", "fixed_prize", { title: "Top creator", amount: 2000, rank_from: 1, rank_to: 1, sort: 2 }),
+    r("q7", "fixed_prize", { title: "Best journey", amount: 8000, rank_from: 1, rank_to: 1, sort: 1 }),
+    r("q7", "pool_share", { title: "Engagement pool", amount: 12000, sort: 2 }),
+    r("q8", "physical", { title: "JBL Go 4 speaker", amount: 2990, rank_from: 1, rank_to: 3, quantity: 3, sort: 1 }),
+    r("q8", "bounty", { title: "Per approved video", amount: 200, quantity: 50, sort: 2 }),
+    r("q9", "pool_share", { title: "Engagement pool", amount: 6000, sort: 1 }),
+    r("q10", "physical", { title: "Samsung Galaxy A56", amount: 24990, rank_from: 1, rank_to: 1, sort: 1 }),
     r("q5", "fixed_prize", { title: "Top creator", amount: 3000, rank_from: 1, rank_to: 1 }),
   ];
   const people = [["u1", "Juana D.", "juanadc"], ["u2", "Paolo R.", "paolo.r"], ["u3", "Bea L.", "bealim"], ["u4", "Gab T.", "gabtan"], ["u5", "Miko R.", "mikoramos"], ["u6", "Trina G.", "trinag"]];
@@ -76,7 +107,7 @@ function seed() {
   profiles.push({ id: "demo-user", email: "you@example.com", display_name: "You", handle: "", tiktok: "", instagram: "", facebook: "", youtube: "", threads: "", x: "", city: "", created_at: iso(now) });
   const joins = [], submissions = [], engagement = [];
   let n = 0;
-  [["q1", ["u1", "u2", "u3", "u4", "u5", "u6"]], ["q2", ["u2", "u3", "u6"]], ["q3", ["u1", "u4", "u5"]], ["q5", ["u1", "u2"]]].forEach(([qid, users]) => {
+  [["q1", ["u1", "u2", "u3", "u4", "u5", "u6"]], ["q2", ["u2", "u3", "u6"]], ["q3", ["u1", "u4", "u5"]], ["q5", ["u1", "u2"]], ["q6", ["u3", "u5", "u6", "u2"]], ["q7", ["u4", "u1"]], ["q8", ["u6", "u3"]], ["q9", ["u2"]]].forEach(([qid, users]) => {
     users.forEach((uid, i) => {
       joins.push({ quest_id: qid, user_id: uid, referral_link: "", joined_at: iso(now - (8 - i) * day) });
       const count = 1 + (i % 3);
@@ -293,7 +324,7 @@ export async function joinQuest(questId, referral) {
   const u = await getUser(); if (!u) throw new Error("Sign in first.");
   if (DEMO) {
     const d = db(), q = d.quests.find((x) => x.id === questId);
-    if (!q || questStatus(q) === "ended") throw new Error("This quest isn't open.");
+    if (!q || questStatus(q) === "ended") throw new Error("This campaign isn't open.");
     if (!d.joins.some((j) => j.quest_id === questId && j.user_id === u.id)) d.joins.push({ quest_id: questId, user_id: u.id, referral_link: referral || "", joined_at: new Date().toISOString() });
     save(); return;
   }
@@ -319,8 +350,8 @@ export async function submitVideo(questId, f) {
   PLATFORMS.forEach(([k]) => { const v = String(f[k] || "").trim(); row[k] = v ? (/^https?:\/\//i.test(v) ? v : "https://" + v) : null; });
   if (DEMO) {
     const d = db(), q = d.quests.find((x) => x.id === questId);
-    if (!d.joins.some((j) => j.quest_id === questId && j.user_id === u.id)) throw new Error("Join the quest before submitting.");
-    if (questStatus(q) !== "live") throw new Error("This quest isn't accepting videos right now.");
+    if (!d.joins.some((j) => j.quest_id === questId && j.user_id === u.id)) throw new Error("Join the campaign before submitting.");
+    if (questStatus(q) !== "live") throw new Error("This campaign isn't accepting videos right now.");
     const links = PLATFORMS.map(([k]) => normLink(row[k])).filter(Boolean);
     if (!links.length) throw new Error("Add at least one post link.");
     if (d.submissions.some((s) => PLATFORMS.some(([k]) => s[k] && links.includes(normLink(s[k]))))) throw new Error("This video was already submitted.");

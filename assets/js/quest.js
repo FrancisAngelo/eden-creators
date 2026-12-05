@@ -8,8 +8,8 @@ let Q, USER, JOINED = false;
 async function main() {
   USER = await mountHeader();
   try { Q = await getQuest(slug); } catch (e) { console.error(e); }
-  if (!Q) { $("#quest").innerHTML = '<div class="wrap" style="padding:80px 0"><div class="empty">This quest doesn\'t exist or isn\'t public yet.<br><a class="btn btn-sm" href="index.html#quests" style="margin-top:14px">See all quests</a></div></div>'; return; }
-  document.title = `${Q.title} · ${Q.brand?.name || "Eden"} quest`;
+  if (!Q) { $("#quest").innerHTML = '<div class="wrap" style="padding:80px 0"><div class="empty">This campaign doesn\'t exist or isn\'t public yet.<br><a class="btn btn-sm" href="index.html#quests" style="margin-top:14px">See all campaigns</a></div></div>'; return; }
+  document.title = `${Q.title} · ${Q.brand?.name || "Eden"} campaign`;
   JOINED = USER ? (await myJoins()).some((j) => j.quest_id === Q.id) : false;
   render();
   loadBoard(); loadVideos(); if (JOINED) loadMine();
@@ -20,9 +20,9 @@ function render() {
   const sum = rewardsSummary(Q.rewards);
   const when = st === "live" ? timeLeft(Q.end_at) : st === "soon" ? startsIn(Q.start_at) : "Ended";
   const cta = !USER ? `<button class="btn" type="button" data-signin data-next="${esc(location.pathname + location.search)}">Sign in to join</button><span class="note">Free. No follower minimum.</span>`
-    : JOINED ? `<a class="btn" href="#submit">${st === "live" ? "Submit a video" : "You joined"}</a><span class="note">You're in this quest.</span>`
-    : st === "ended" ? `<span class="note">This quest has ended.</span>`
-    : `<button class="btn" type="button" id="join-btn">Join this quest</button><span class="note">${st === "soon" ? "Join now, submit when it opens." : "Free. No follower minimum."}</span>`;
+    : JOINED ? `<a class="btn" href="#submit">${st === "live" ? "Submit a video" : "You joined"}</a><span class="note">You're in this campaign.</span>`
+    : st === "ended" ? `<span class="note">This campaign has ended.</span>`
+    : `<button class="btn" type="button" id="join-btn">Join this campaign</button><span class="note">${st === "soon" ? "Join now, submit when it opens." : "Free. No follower minimum."}</span>`;
   $("#quest").innerHTML = `
   <section class="q-hero" style="--brand:${esc(Q.brand?.color || "#86C633")}">
     <div class="wrap">
@@ -60,7 +60,7 @@ function render() {
     <section class="q-sec" id="rules"><h2>Rules</h2>
       <ul class="rules">${(Q.rules || "").split("\n").map((s) => s.trim()).filter(Boolean).map((s) => `<li>${esc(s)}</li>`).join("") || "<li>Try the product yourself before you post about it.</li>"}
         <li>Videos are reviewed by the team. Only approved videos count toward rewards.</li>
-        <li>Bought views, engagement pods, or reposts for extra entries get you removed from the quest.</li></ul>
+        <li>Bought views, engagement pods, or reposts for extra entries get you removed from the campaign.</li></ul>
     </section>
     <section class="q-sec" id="leaderboard"><h2>Leaderboard</h2>
       <div class="cheer"><strong>Not at the top? You can still earn.</strong> ${cheerLine()}</div>
@@ -118,7 +118,7 @@ async function loadBoard() {
         <span class="who">${esc(b.creator)}<small>${num(b.videos)} video${b.videos === 1 ? "" : "s"}${b.handle ? " · @" + esc(b.handle) : ""}</small></span>
         <span class="num extra">${compact(b.views)}<small>views</small></span>
         <span class="num">${num(b.engagement)}<small>${showEarn && earn ? `<span class="earn">est. ${esc(earn)}</span>` : "engagement"}</small></span></li>`;
-    }).join("") : `<li class="lb-empty">${questStatus(Q) === "soon" ? "The leaderboard opens when the quest starts." : "No approved videos yet. Be the first on the board."}</li>`;
+    }).join("") : `<li class="lb-empty">${questStatus(Q) === "soon" ? "The leaderboard opens when the campaign starts." : "No approved videos yet. Be the first on the board."}</li>`;
     const last = board.reduce((a, b) => (b.checked_at && b.checked_at > a ? b.checked_at : a), "");
     if (last) $("#lb-foot").textContent = `Last checked ${fmtWhen(last)}. Numbers are verified by the team before rewards go out.`;
   } catch (e) { console.error(e); $("#lb").innerHTML = '<li class="lb-empty">The leaderboard couldn\'t load. Refresh to try again.</li>'; }
@@ -139,7 +139,7 @@ function submitHTML(st) {
   const d1 = new Date(Math.min(Date.now(), new Date(Q.end_at).getTime())).toLocaleDateString("en-CA", { timeZone: TIMEZONE });
   const plats = (Q.platforms?.length ? Q.platforms : PLATFORMS.map(([k]) => k));
   return `<section class="q-sec" id="submit"><h2>Submit a video</h2>
-    ${st !== "live" ? `<p class="intro">${st === "soon" ? `Submissions open ${esc(fmtDate(Q.start_at))}.` : "This quest has ended, so it's no longer taking videos."}</p>` : `
+    ${st !== "live" ? `<p class="intro">${st === "soon" ? `Submissions open ${esc(fmtDate(Q.start_at))}.` : "This campaign has ended, so it's no longer taking videos."}</p>` : `
     <p class="intro">One form per video. If you posted the same video on several platforms, add all the links here.</p>
     <form class="form-card" id="submit-form" novalidate>
       <div class="row2">
@@ -147,17 +147,17 @@ function submitHTML(st) {
         <div class="field"><label for="f-date">Date posted</label><input id="f-date" type="date" min="${d0}" max="${d1}" value="${d1}" required></div>
       </div>
       ${plats.map((k) => { const l = (PLATFORMS.find(([x]) => x === k) || [k, k])[1]; return `<div class="field"><label for="f-${k}">${l} link</label><input id="f-${k}" data-plat="${k}" inputmode="url" placeholder="Paste your ${l} post link"></div>`; }).join("")}
-      <p class="hint faint small" style="margin:-4px 0 16px">Add at least one link. Keep the post public until the quest ends.</p>
+      <p class="hint faint small" style="margin:-4px 0 16px">Add at least one link. Keep the post public until the campaign ends.</p>
       <button class="btn" type="submit">Submit video</button>
       <p class="msg" id="submit-msg" role="status"></p>
     </form>`}
-    <div style="margin-top:28px"><h3>Your videos for this quest</h3><div class="mine" id="mine-list" style="margin-top:12px"></div></div>
+    <div style="margin-top:28px"><h3>Your videos for this campaign</h3><div class="mine" id="mine-list" style="margin-top:12px"></div></div>
   </section>`;
 }
 async function onJoin() {
   const b = $("#join-btn"); b.disabled = true; b.textContent = "Joining…";
-  try { await joinQuest(Q.id); toast("You joined the quest"); JOINED = true; Q.stats.creators++; render(); loadBoard(); loadVideos(); loadMine(); location.hash = "#submit"; }
-  catch (e) { b.disabled = false; b.textContent = "Join this quest"; toast(e.message); }
+  try { await joinQuest(Q.id); toast("You joined the campaign"); JOINED = true; Q.stats.creators++; render(); loadBoard(); loadVideos(); loadMine(); location.hash = "#submit"; }
+  catch (e) { b.disabled = false; b.textContent = "Join this campaign"; toast(e.message); }
 }
 async function onSubmit(e) {
   e.preventDefault();

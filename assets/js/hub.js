@@ -1,5 +1,5 @@
 import { listQuests, listBrands, myJoins, questStatus, rewardsSummary } from "./api.js";
-import { $, $$, esc, money, num, brandDot, ticketHTML, mountHeader, openSignIn, PROJECT_THUMBS } from "./ui.js";
+import { $, $$, esc, money, num, brandDot, ticketHTML, mountHeader, openSignIn, PROJECT_THUMBS, tickCountdowns } from "./ui.js";
 
 let QUESTS = [], JOINED = new Set(), FILTER = "live", BRAND = "";
 
@@ -9,10 +9,10 @@ async function main() {
   try {
     const [quests, brands, joins] = await Promise.all([listQuests(), listBrands(), myJoins()]);
     QUESTS = quests; JOINED = new Set(joins.map((j) => j.quest_id));
-    renderFacts(); renderChips(brands); render();
+    renderFacts(); renderChips(brands); render(); tickCountdowns();
   } catch (err) {
     console.error(err);
-    $("#quest-grid").innerHTML = '<div class="empty">Quests couldn\'t load. Check your connection and refresh the page.</div>';
+    $("#quest-grid").innerHTML = '<div class="empty">Campaigns couldn\'t load. Check your connection and refresh the page.</div>';
   }
   $$(".seg button").forEach((b) => b.addEventListener("click", () => {
     if (b.dataset.f === "joined" && !user) { openSignIn("index.html#quests"); return; }
@@ -25,8 +25,8 @@ function renderFacts() {
   const { cash, items } = live.reduce((a, q) => { const s = rewardsSummary(q.rewards); a.cash += s.cash; a.items.push(...s.items); return a; }, { cash: 0, items: [] });
   const creators = live.reduce((a, q) => a + (q.stats?.creators || 0), 0);
   $("#hero-facts").innerHTML = live.length
-    ? `<span><b>${money(cash)}</b> in live cash rewards</span>${items.length ? `<span><b>${num(items.length)}</b> product prize${items.length === 1 ? "" : "s"}</span>` : ""}<span><b>${num(live.length)}</b> live quest${live.length === 1 ? "" : "s"}</span><span><b>${num(creators)}</b> creators joined</span>`
-    : "New quests are on the way.";
+    ? `<span><b>${money(cash)}</b> in live cash rewards</span>${items.length ? `<span><b>${num(items.length)}</b> product prize${items.length === 1 ? "" : "s"}</span>` : ""}<span><b>${num(live.length)}</b> live campaign${live.length === 1 ? "" : "s"}</span><span><b>${num(creators)}</b> creators joined</span>`
+    : "New campaigns are on the way.";
 }
 function renderMosaic() {
   // three rows of Eden project thumbnails, each row repeated so the slide loops without a gap
@@ -45,13 +45,13 @@ function render() {
     .filter((q) => FILTER === "joined" ? JOINED.has(q.id) : questStatus(q) === FILTER)
     .sort((a, b) => FILTER === "ended" ? (b.end_at > a.end_at ? 1 : -1) : FILTER === "soon" ? (a.start_at > b.start_at ? 1 : -1) : (a.end_at > b.end_at ? 1 : -1));
   const empty = {
-    live: "No live quests for this product right now. Check Upcoming for what's next.",
-    soon: "Nothing scheduled yet. New quests show up here before they open.",
-    ended: "No ended quests yet.",
-    joined: "You haven't joined a quest yet. Pick one from Live to get started.",
+    live: "No live campaigns for this product right now. Check Upcoming for what's next.",
+    soon: "Nothing scheduled yet. New campaigns show up here before they open.",
+    ended: "No ended campaigns yet.",
+    joined: "You haven't joined a campaign yet. Pick one from Live to get started.",
   }[FILTER];
   $("#quest-grid").innerHTML = list.length ? list.map((q) => ticketHTML(q, { status: questStatus(q), joined: JOINED.has(q.id) })).join("")
-    : `<div class="empty">${esc(empty)}${FILTER === "joined" ? '<br><button class="btn btn-sm" type="button" data-show-live>See live quests</button>' : ""}</div>`;
+    : `<div class="empty">${esc(empty)}${FILTER === "joined" ? '<br><button class="btn btn-sm" type="button" data-show-live>See live campaigns</button>' : ""}</div>`;
   const b = $("[data-show-live]"); if (b) b.addEventListener("click", () => $('.seg button[data-f="live"]').click());
 }
 main();

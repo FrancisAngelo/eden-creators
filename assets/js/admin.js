@@ -45,8 +45,8 @@ function show(tab) {
   try { history.replaceState(null, "", "#" + S.tab); } catch (e) {}
   ({ overview, review, quests, engagement, payoutsTab, brands, creators, team })[S.tab === "payouts" ? "payoutsTab" : S.tab]();
 }
-const questName = (id) => (S.quests.find((q) => q.id === id) || {}).title || "Unknown quest";
-const qOptions = (sel, all) => (all ? `<option value="">All quests</option>` : "") + S.quests.map((q) => `<option value="${esc(q.id)}" ${q.id === sel ? "selected" : ""}>${esc(q.brand?.name || "")}: ${esc(q.title)}${q.published ? "" : " (draft)"}</option>`).join("");
+const questName = (id) => (S.quests.find((q) => q.id === id) || {}).title || "Unknown campaign";
+const qOptions = (sel, all) => (all ? `<option value="">All campaigns</option>` : "") + S.quests.map((q) => `<option value="${esc(q.id)}" ${q.id === sel ? "selected" : ""}>${esc(q.brand?.name || "")}: ${esc(q.title)}${q.published ? "" : " (draft)"}</option>`).join("");
 const linksHTML = (s) => PLATFORMS.filter(([k]) => safeUrl(s[k])).map(([k, l]) => `<a href="${esc(s[k])}" target="_blank" rel="noopener">${l}</a>`).join("") || '<span class="faint">No links</span>';
 function csv(rows, name) {
   const text = rows.map((r) => r.map((c) => { const v = String(c ?? ""); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(",")).join("\n");
@@ -60,15 +60,15 @@ function overview() {
   const cash = live.reduce((a, q) => a + rewardsSummary(q.rewards).cash, 0);
   $("#panel").innerHTML = `
   <div class="tiles">
-    <div class="tile"><div class="l">Live quests</div><div class="v">${num(live.length)}</div><div class="s">${num(S.quests.filter((q) => !q.published).length)} drafts</div></div>
-    <div class="tile"><div class="l">Creators signed up</div><div class="v">${num(S.creators.length)}</div><div class="s">${num(new Set(S.joins.map((j) => j.user_id)).size)} joined a quest</div></div>
+    <div class="tile"><div class="l">Live campaigns</div><div class="v">${num(live.length)}</div><div class="s">${num(S.quests.filter((q) => !q.published).length)} drafts</div></div>
+    <div class="tile"><div class="l">Creators signed up</div><div class="v">${num(S.creators.length)}</div><div class="s">${num(new Set(S.joins.map((j) => j.user_id)).size)} joined a campaign</div></div>
     <div class="tile"><div class="l">Waiting for review</div><div class="v">${num(S.subs.filter((s) => s.status === "pending").length)}</div><div class="s">Open Review videos</div></div>
     <div class="tile"><div class="l">Approved videos</div><div class="v">${num(approved.length)}</div><div class="s">${num(S.subs.length)} submitted in total</div></div>
     <div class="tile"><div class="l">Total engagement</div><div class="v">${compact(approved.reduce((a, s) => a + engTotal(s.engagement), 0))}</div><div class="s">Latest numbers, approved videos</div></div>
-    <div class="tile"><div class="l">Cash in live quests</div><div class="v">${money(cash)}</div><div class="s">Prizes, pools, and bounty caps</div></div>
+    <div class="tile"><div class="l">Cash in live campaigns</div><div class="v">${money(cash)}</div><div class="s">Prizes, pools, and bounty caps</div></div>
   </div>
-  <section class="card"><h2>Quests</h2><p class="hint">Engagement is the sum of the latest views, likes, comments, shares, and saves on approved videos.</p>
-    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Quest</th><th>Status</th><th>Dates</th><th class="r">Joined</th><th class="r">Videos</th><th class="r">To review</th><th class="r">Engagement</th><th class="r">Cost per 1K engagement</th></tr></thead><tbody>
+  <section class="card"><h2>Campaigns</h2><p class="hint">Engagement is the sum of the latest views, likes, comments, shares, and saves on approved videos.</p>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Campaign</th><th>Status</th><th>Dates</th><th class="r">Joined</th><th class="r">Videos</th><th class="r">To review</th><th class="r">Engagement</th><th class="r">Cost per 1K engagement</th></tr></thead><tbody>
     ${S.quests.map((q) => {
       const subs = S.subs.filter((s) => s.quest_id === q.id), ok = subs.filter((s) => s.status === "approved" || s.status === "featured");
       const eng = ok.reduce((a, s) => a + engTotal(s.engagement), 0), c = rewardsSummary(q.rewards).cash;
@@ -79,7 +79,7 @@ function overview() {
         <td class="r">${num(S.joins.filter((j) => j.quest_id === q.id).length)}</td><td class="r">${num(subs.length)}</td>
         <td class="r">${num(subs.filter((s) => s.status === "pending").length)}</td><td class="r">${num(eng)}</td>
         <td class="r">${eng && c ? money(c / (eng / 1000)) : "–"}</td></tr>`;
-    }).join("") || '<tr><td colspan="8" class="faint">No quests yet. Create one in the Quests tab.</td></tr>'}
+    }).join("") || '<tr><td colspan="8" class="faint">No campaigns yet. Create one in the Campaigns tab.</td></tr>'}
     </tbody></table></div></section>`;
 }
 
@@ -88,11 +88,11 @@ function flags(s) {
   const q = S.quests.find((x) => x.id === s.quest_id), out = [];
   if (q && s.posted_on) {
     const d0 = new Date(q.start_at).toLocaleDateString("en-CA", { timeZone: TIMEZONE }), d1 = new Date(q.end_at).toLocaleDateString("en-CA", { timeZone: TIMEZONE });
-    if (s.posted_on < d0 || s.posted_on > d1) out.push("Posted outside quest dates");
+    if (s.posted_on < d0 || s.posted_on > d1) out.push("Posted outside campaign dates");
     const late = new Date(s.created_at) - new Date(s.posted_on + "T23:59:59+08:00");
     if (late > 2 * 86400000) out.push(`Sent ${Math.floor(late / 86400000) + 1} days after posting`);
   }
-  if (q && q.platforms?.length && !PLATFORMS.some(([k]) => s[k] && q.platforms.includes(k))) out.push("Not on a quest platform");
+  if (q && q.platforms?.length && !PLATFORMS.some(([k]) => s[k] && q.platforms.includes(k))) out.push("Not on a campaign platform");
   return out;
 }
 function review() {
@@ -103,13 +103,13 @@ function review() {
   const rows = S.subs.filter((s) => (!f.quest || s.quest_id === f.quest) && (!f.status || s.status === f.status))
     .filter((s) => !q || [s.title, s.profile?.display_name, s.profile?.email, s.profile?.handle].join(" ").toLowerCase().includes(q))
     .sort((a, b) => (f.status === "pending" ? (a.created_at > b.created_at ? 1 : -1) : (a.created_at > b.created_at ? -1 : 1)));
-  $("#panel").innerHTML = `<section class="card"><h2>Review videos</h2><p class="hint">Approved and Featured videos show on the quest page and count toward rewards. Featured videos are pinned first.</p>
+  $("#panel").innerHTML = `<section class="card"><h2>Review videos</h2><p class="hint">Approved and Featured videos show on the campaign page and count toward rewards. Featured videos are pinned first.</p>
     <div class="toolbar">
       <select id="rv-quest">${qOptions(f.quest, true)}</select>
       <select id="rv-status">${[["pending", "To review"], ["approved", "Approved"], ["featured", "Featured"], ["rejected", "Rejected"], ["", "All"]].map(([v, l]) => `<option value="${v}" ${v === f.status ? "selected" : ""}>${l}${v ? ` (${counts[v]})` : ""}</option>`).join("")}</select>
       <input class="grow" id="rv-q" type="search" placeholder="Search creator, email, or title" value="${esc(f.q)}">
     </div>
-    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Sent</th><th>Creator</th><th>Video</th><th>Quest</th><th>Decision</th><th>Note to creator</th></tr></thead><tbody>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Sent</th><th>Creator</th><th>Video</th><th>Campaign</th><th>Decision</th><th>Note to creator</th></tr></thead><tbody>
     ${rows.map((s) => `<tr data-id="${esc(s.id)}">
       <td class="small faint">${esc(fmtWhen(s.created_at))}</td>
       <td><b>${esc(s.profile?.display_name || "Creator")}</b><div class="faint small">${esc(s.profile?.email || "")}</div>${s.profile?.tiktok ? `<div class="faint small">TikTok ${esc(s.profile.tiktok)}</div>` : ""}</td>
@@ -133,19 +133,19 @@ function review() {
   });
 }
 
-/* ---------------- Quests ---------------- */
+/* ---------------- Campaigns ---------------- */
 const toLocal = (iso) => iso ? new Date(new Date(iso).getTime() + 8 * 3600000).toISOString().slice(0, 16) : "";
 const fromLocal = (v) => v ? new Date(v + ":00+08:00").toISOString() : "";
 const slugify = (t) => String(t || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
 function quests() {
   const cur = S.editQuest;
   $("#panel").innerHTML = `<div class="ed-grid">
-    <section class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px"><h2>Quests</h2><button class="btn btn-sm" id="new-q" type="button">New quest</button></div>
+    <section class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px"><h2>Campaigns</h2><button class="btn btn-sm" id="new-q" type="button">New campaign</button></div>
       <div class="q-list">${S.quests.map((q) => `<button class="q-item ${cur && cur.id === q.id ? "on" : ""}" type="button" data-id="${esc(q.id)}" style="--brand:${esc(q.brand?.color || "#86C633")}"><span class="bar"></span>
         <span><b>${esc(q.title)}</b><span class="faint small" style="display:block">${esc(q.brand?.name || "")} · ${esc(fmtDate(q.start_at))} to ${esc(fmtDate(q.end_at))}</span></span>
-        <span class="small">${q.published ? `<span class="status ${questStatus(q)}">${{ live: "Live", soon: "Upcoming", ended: "Ended" }[questStatus(q)]}</span>` : '<span class="faint">Draft</span>'}</span></button>`).join("") || '<p class="faint">No quests yet.</p>'}</div>
+        <span class="small">${q.published ? `<span class="status ${questStatus(q)}">${{ live: "Live", soon: "Upcoming", ended: "Ended" }[questStatus(q)]}</span>` : '<span class="faint">Draft</span>'}</span></button>`).join("") || '<p class="faint">No campaigns yet.</p>'}</div>
     </section>
-    <section class="card" id="editor">${cur ? editorHTML(cur) : '<p class="faint">Pick a quest to edit, or make a new one.</p>'}</section>
+    <section class="card" id="editor">${cur ? editorHTML(cur) : '<p class="faint">Pick a campaign to edit, or make a new one.</p>'}</section>
   </div>`;
   $("#new-q").onclick = () => {
     const now = new Date(); now.setUTCHours(16, 0, 0, 0);
@@ -172,8 +172,8 @@ function rewardRow(r, i) {
   </div>`;
 }
 function editorHTML(q) {
-  return `<h2>${q.id ? "Edit quest" : "New quest"}</h2>
-  ${q.id ? `<p class="hint"><a href="quest.html?q=${encodeURIComponent(q.slug)}" target="_blank">Open the quest page</a></p>` : '<p class="hint">Saved as a draft until you turn on Published.</p>'}
+  return `<h2>${q.id ? "Edit campaign" : "New campaign"}</h2>
+  ${q.id ? `<p class="hint"><a href="quest.html?q=${encodeURIComponent(q.slug)}" target="_blank">Open the campaign page</a></p>` : '<p class="hint">Saved as a draft until you turn on Published.</p>'}
   <form id="q-form">
     <div class="row2">
       <div class="field"><label for="q-brand">Product</label><select id="q-brand" name="brand_id">${S.brands.map((b) => `<option value="${esc(b.id)}" ${b.id === q.brand_id ? "selected" : ""}>${esc(b.name)}${b.active ? "" : " (hidden)"}</option>`).join("")}</select></div>
@@ -194,12 +194,12 @@ function editorHTML(q) {
     </div>
     <div class="field"><label for="q-cover">Cover image link (optional)</label><input id="q-cover" name="cover_url" type="url" value="${esc(q.cover_url || "")}" placeholder="Square image works best"><span class="hint">Leave empty to use the product's Eden thumbnail.</span></div>
     <div class="field"><label>Platforms</label><div class="checks">${PLATFORMS.map(([k, l]) => `<label><input type="checkbox" name="platforms" value="${k}" ${(q.platforms || []).includes(k) ? "checked" : ""}> ${l}</label>`).join("")}</div></div>
-    <h3 style="margin:18px 0 6px">Rewards</h3><p class="hint">Mix any reward types. Each one shows as its own card on the quest page.</p>
+    <h3 style="margin:18px 0 6px">Rewards</h3><p class="hint">Mix any reward types. Each one shows as its own card on the campaign page.</p>
     <div id="rw-list">${(q.rewards || []).map(rewardRow).join("")}</div>
     <div class="add-rw">${Object.entries(REWARD_TYPES).map(([k, l]) => `<button class="btn btn-ghost btn-sm" type="button" data-add="${k}">Add ${l.toLowerCase()}</button>`).join("")}</div>
     <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:22px;padding-top:16px;border-top:1px solid var(--line)">
       <label class="switch"><input type="checkbox" name="published" ${q.published ? "checked" : ""}> Published (visible to creators)</label>
-      <button class="btn" type="submit" style="margin-left:auto">Save quest</button>
+      <button class="btn" type="submit" style="margin-left:auto">Save campaign</button>
     </div>
     <p class="msg" id="q-msg" role="status"></p>
   </form>`;
@@ -232,7 +232,7 @@ function bindEditor() {
       brief_url: fd.get("brief_url"), cover_url: fd.get("cover_url"), platforms: fd.getAll("platforms"), published: fd.get("published") === "on", max_videos_per_creator: fd.get("max_videos_per_creator") };
     const rewards = collectRewards();
     const err = !data.title ? "Add a title." : !/^[a-z0-9-]{2,60}$/.test(data.slug) ? "The link name can only use lowercase letters, numbers, and dashes." : !data.start_at || !data.end_at || data.end_at <= data.start_at ? "The end must be after the start." : !data.platforms.length ? "Pick at least one platform." :
-      S.quests.some((x) => x.slug === data.slug && x.id !== q.id) ? "Another quest already uses that link name." :
+      S.quests.some((x) => x.slug === data.slug && x.id !== q.id) ? "Another campaign already uses that link name." :
       rewards.some((r) => r.type !== "physical" && !(Number(r.amount) > 0)) ? "Every cash or commission reward needs an amount." : rewards.some((r) => r.type === "physical" && !r.title.trim()) ? "Name each product prize." : "";
     if (err) { msg.className = "msg err"; msg.textContent = err; return; }
     const btn = $("button[type=submit]", form); btn.disabled = true; msg.className = "msg"; msg.textContent = "Saving…";
@@ -252,7 +252,7 @@ function engagement() {
     <div class="toolbar"><select id="eng-q">${qOptions(S.engQuest)}</select><span class="faint small">${num(subs.length)} approved videos, ${num(rows.length)} links</span></div>
     <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Video</th><th>Platform</th>${METRICS.map((m) => `<th class="r">${m[0].toUpperCase() + m.slice(1)}</th>`).join("")}<th>Last checked</th></tr></thead><tbody>
     ${rows.map((r, i) => `<tr data-i="${i}"><td><b>${esc(r.s.title)}</b><div class="faint small">${esc(r.s.profile?.display_name || "")}</div></td><td><a href="${esc(r.s[r.k])}" target="_blank" rel="noopener"><b>${r.l}</b></a></td>
-      ${METRICS.map((m) => `<td class="r"><input class="n" data-m="${m}" inputmode="numeric" value="${r.e[m] ?? ""}" data-was="${r.e[m] ?? ""}"></td>`).join("")}<td class="small faint">${r.e.checked_at ? esc(fmtWhen(r.e.checked_at)) : "Never"}</td></tr>`).join("") || '<tr><td colspan="8" class="faint" style="padding:24px">No approved videos in this quest yet.</td></tr>'}
+      ${METRICS.map((m) => `<td class="r"><input class="n" data-m="${m}" inputmode="numeric" value="${r.e[m] ?? ""}" data-was="${r.e[m] ?? ""}"></td>`).join("")}<td class="small faint">${r.e.checked_at ? esc(fmtWhen(r.e.checked_at)) : "Never"}</td></tr>`).join("") || '<tr><td colspan="8" class="faint" style="padding:24px">No approved videos in this campaign yet.</td></tr>'}
     </tbody></table></div>
     ${rows.length ? '<div style="display:flex;gap:12px;align-items:center;margin-top:14px"><button class="btn" id="eng-save" type="button">Save changed numbers</button><span class="msg" id="eng-msg"></span></div>' : ""}
   </section>
@@ -340,7 +340,7 @@ function brands(edit) {
         <div class="row2"><div class="field"><label>Brand color</label><input name="color" type="color" value="${esc(b.color || "#86C633")}" style="height:46px;padding:4px"></div><div class="field"><label>Order</label><input name="sort" type="number" value="${esc(b.sort ?? 100)}"></div></div>
         <label class="switch"><input type="checkbox" name="active" ${b.active !== false ? "checked" : ""}> Show this brand to creators</label>
         <div style="margin-top:16px"><button class="btn" type="submit">Save brand</button></div><p class="msg" id="b-msg"></p>
-      </form>` : '<p class="faint">Pick a brand to edit, or add a new one. Hidden brands don\'t show on the site, but you can still prepare quests for them.</p>'}</section></div>`;
+      </form>` : '<p class="faint">Pick a brand to edit, or add a new one. Hidden brands don\'t show on the site, but you can still prepare campaigns for them.</p>'}</section></div>`;
   $("#new-b").onclick = () => brands({ active: true, color: "#86C633", sort: 100 });
   $$(".q-item").forEach((x) => x.onclick = () => brands(S.brands.find((y) => y.id === x.dataset.id)));
   const f = $("#b-form");
@@ -355,7 +355,7 @@ function creators() {
   const rows = S.creators.map((p) => ({ p, quests: S.joins.filter((j) => j.user_id === p.id).length, subs: S.subs.filter((s) => s.user_id === p.id), }));
   $("#panel").innerHTML = `<section class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2>Creators</h2><button class="btn btn-ghost btn-sm" id="cr-csv" type="button">Download CSV</button></div><p class="hint">Everyone who has signed in. Emails are only visible to admins.</p>
     <div class="toolbar"><input class="grow" id="cr-q" type="search" placeholder="Search name, email, or handle"></div>
-    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Creator</th><th>Email</th><th>Socials</th><th class="r">Quests</th><th class="r">Videos</th><th class="r">Approved</th><th class="r">Engagement</th><th>Joined</th></tr></thead><tbody id="cr-body"></tbody></table></div></section>`;
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Creator</th><th>Email</th><th>Socials</th><th class="r">Campaigns</th><th class="r">Videos</th><th class="r">Approved</th><th class="r">Engagement</th><th>Joined</th></tr></thead><tbody id="cr-body"></tbody></table></div></section>`;
   const draw = () => {
     const q = $("#cr-q").value.toLowerCase();
     $("#cr-body").innerHTML = rows.filter((r) => !q || [r.p.display_name, r.p.email, r.p.handle].join(" ").toLowerCase().includes(q)).map((r) => {
