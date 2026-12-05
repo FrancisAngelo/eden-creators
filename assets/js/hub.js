@@ -25,7 +25,7 @@ function renderFacts() {
   const { cash, items } = live.reduce((a, q) => { const s = rewardsSummary(q.rewards); a.cash += s.cash; a.items.push(...s.items); return a; }, { cash: 0, items: [] });
   const creators = live.reduce((a, q) => a + (q.stats?.creators || 0), 0);
   $("#hero-facts").innerHTML = live.length
-    ? `<span><b>${money(cash)}</b> in live cash rewards</span>${items.length ? `<span><b>${num(items.length)}</b> product prize${items.length === 1 ? "" : "s"}</span>` : ""}<span><b>${num(live.length)}</b> live campaign${live.length === 1 ? "" : "s"}</span><span><b>${num(creators)}</b> creators joined</span>`
+    ? `<span><b>${money(cash)}</b> in live cash rewards</span>${items.length ? `<span><b>${num(items.length)}</b> gadget prize${items.length === 1 ? "" : "s"}</span>` : ""}<span><b>${num(live.length)}</b> live campaign${live.length === 1 ? "" : "s"}</span><span><b>${num(creators)}</b> creators joined</span>`
     : "New campaigns are on the way.";
 }
 function renderMosaic() {
@@ -35,7 +35,7 @@ function renderMosaic() {
 }
 function renderChips(brands) {
   const used = brands.filter((b) => QUESTS.some((q) => q.brand_id === b.id));
-  $("#brand-chips").innerHTML = `<button class="chip" type="button" data-b="" aria-pressed="true">All products</button>` +
+  $("#brand-chips").innerHTML = `<button class="chip" type="button" data-b="" aria-pressed="true">All campaigns</button>` +
     used.map((b) => `<button class="chip" type="button" data-b="${esc(b.id)}" aria-pressed="false" style="--brand:${esc(b.color)}">${brandDot(b).replace('class="brand-dot"', `class="brand-dot" style="background:${esc(b.color)}"`)}${esc(b.name)}</button>`).join("");
   $$("#brand-chips .chip").forEach((c) => c.addEventListener("click", () => { BRAND = c.dataset.b; $$("#brand-chips .chip").forEach((x) => x.setAttribute("aria-pressed", x === c)); render(); }));
 }
@@ -45,7 +45,7 @@ function render() {
     .filter((q) => FILTER === "joined" ? JOINED.has(q.id) : questStatus(q) === FILTER)
     .sort((a, b) => FILTER === "ended" ? (b.end_at > a.end_at ? 1 : -1) : FILTER === "soon" ? (a.start_at > b.start_at ? 1 : -1) : (a.end_at > b.end_at ? 1 : -1));
   const empty = {
-    live: "No live campaigns for this product right now. Check Upcoming for what's next.",
+    live: "No live campaigns here right now. Check Upcoming for what's next.",
     soon: "Nothing scheduled yet. New campaigns show up here before they open.",
     ended: "No ended campaigns yet.",
     joined: "You haven't joined a campaign yet. Pick one from Live to get started.",

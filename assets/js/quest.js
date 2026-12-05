@@ -58,7 +58,7 @@ function render() {
       </div>
     </section>
     <section class="q-sec" id="rules"><h2>Rules</h2>
-      <ul class="rules">${(Q.rules || "").split("\n").map((s) => s.trim()).filter(Boolean).map((s) => `<li>${esc(s)}</li>`).join("") || "<li>Try the product yourself before you post about it.</li>"}
+      <ul class="rules">${(Q.rules || "").split("\n").map((s) => s.trim()).filter(Boolean).map((s) => `<li>${esc(s)}</li>`).join("") || "<li>Keep it real and post it on your own page.</li>"}
         <li>Videos are reviewed by the team. Only approved videos count toward rewards.</li>
         <li>Bought views, engagement pods, or reposts for extra entries get you removed from the campaign.</li></ul>
     </section>
