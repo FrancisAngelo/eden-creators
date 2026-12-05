@@ -1,0 +1,55 @@
+import { listQuests, listBrands, myJoins, questStatus, rewardsSummary } from "./api.js";
+import { $, $$, esc, money, num, brandDot, ticketHTML, mountHeader, openSignIn } from "./ui.js";
+
+let QUESTS = [], JOINED = new Set(), FILTER = "live", BRAND = "";
+
+async function main() {
+  const user = await mountHeader("quests");
+  try {
+    const [quests, brands, joins] = await Promise.all([listQuests(), listBrands(), myJoins()]);
+    QUESTS = quests; JOINED = new Set(joins.map((j) => j.quest_id));
+    renderFacts(); renderFan(); renderChips(brands); render();
+  } catch (err) {
+    console.error(err);
+    $("#quest-grid").innerHTML = '<div class="empty">Quests couldn\'t load. Check your connection and refresh the page.</div>';
+  }
+  $$(".seg button").forEach((b) => b.addEventListener("click", () => {
+    if (b.dataset.f === "joined" && !user) { openSignIn("index.html#quests"); return; }
+    FILTER = b.dataset.f; $$(".seg button").forEach((x) => x.setAttribute("aria-pressed", x === b)); render();
+  }));
+}
+
+function renderFacts() {
+  const live = QUESTS.filter((q) => questStatus(q) === "live");
+  const { cash, items } = live.reduce((a, q) => { const s = rewardsSummary(q.rewards); a.cash += s.cash; a.items.push(...s.items); return a; }, { cash: 0, items: [] });
+  const creators = live.reduce((a, q) => a + (q.stats?.creators || 0), 0);
+  $("#hero-facts").innerHTML = live.length
+    ? `<span><b>${money(cash)}</b> in live cash rewards</span>${items.length ? `<span><b>${num(items.length)}</b> product prize${items.length === 1 ? "" : "s"}</span>` : ""}<span><b>${num(live.length)}</b> live quest${live.length === 1 ? "" : "s"}</span><span><b>${num(creators)}</b> creators joined</span>`
+    : "New quests are on the way.";
+}
+function renderFan() {
+  const pick = QUESTS.filter((q) => questStatus(q) === "live").slice(0, 3);
+  $("#fan").innerHTML = pick.map((q) => ticketHTML(q, { status: "live" }).replace("<a ", '<a tabindex="-1" ')).join("");
+}
+function renderChips(brands) {
+  const used = brands.filter((b) => QUESTS.some((q) => q.brand_id === b.id));
+  $("#brand-chips").innerHTML = `<button class="chip" type="button" data-b="" aria-pressed="true">All products</button>` +
+    used.map((b) => `<button class="chip" type="button" data-b="${esc(b.id)}" aria-pressed="false" style="--brand:${esc(b.color)}">${brandDot(b).replace('class="brand-dot"', `class="brand-dot" style="background:${esc(b.color)}"`)}${esc(b.name)}</button>`).join("");
+  $$("#brand-chips .chip").forEach((c) => c.addEventListener("click", () => { BRAND = c.dataset.b; $$("#brand-chips .chip").forEach((x) => x.setAttribute("aria-pressed", x === c)); render(); }));
+}
+function render() {
+  const list = QUESTS
+    .filter((q) => !BRAND || q.brand_id === BRAND)
+    .filter((q) => FILTER === "joined" ? JOINED.has(q.id) : questStatus(q) === FILTER)
+    .sort((a, b) => FILTER === "ended" ? (b.end_at > a.end_at ? 1 : -1) : FILTER === "soon" ? (a.start_at > b.start_at ? 1 : -1) : (a.end_at > b.end_at ? 1 : -1));
+  const empty = {
+    live: "No live quests for this product right now. Check Upcoming for what's next.",
+    soon: "Nothing scheduled yet. New quests show up here before they open.",
+    ended: "No ended quests yet.",
+    joined: "You haven't joined a quest yet. Pick one from Live to get started.",
+  }[FILTER];
+  $("#quest-grid").innerHTML = list.length ? list.map((q) => ticketHTML(q, { status: questStatus(q), joined: JOINED.has(q.id) })).join("")
+    : `<div class="empty">${esc(empty)}${FILTER === "joined" ? '<br><button class="btn btn-sm" type="button" data-show-live>See live quests</button>' : ""}</div>`;
+  const b = $("[data-show-live]"); if (b) b.addEventListener("click", () => $('.seg button[data-f="live"]').click());
+}
+main();

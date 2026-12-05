@@ -1,0 +1,412 @@
+// Data layer: Supabase when configured, otherwise an in-browser demo with sample data.
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
+
+export const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
+export const PLATFORMS = [
+  ["tiktok", "TikTok"], ["instagram", "Instagram"], ["facebook", "Facebook"],
+  ["youtube", "YouTube"], ["threads", "Threads"], ["x", "X"],
+];
+const METRICS = ["views", "likes", "comments", "shares", "saves"];
+
+let sb = null;
+async function client() {
+  if (sb) return sb;
+  const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm");
+  sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, detectSessionInUrl: true } });
+  return sb;
+}
+const must = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
+
+/* ======================================================================
+   Demo store
+   ====================================================================== */
+const DEMO_KEY = "eden_creators_demo_v1";
+const day = 86400000;
+function seed() {
+  const now = Date.now();
+  const iso = (ms) => new Date(ms).toISOString();
+  const brands = [
+    { id: "b-onnit", slug: "onnit", name: "Onnit", tagline: "Your AI assistant on WhatsApp and Telegram", url: "https://onnit.ai/", color: "#E5620F", active: true, sort: 10 },
+    { id: "b-apex", slug: "apex-human", name: "Apex Human", tagline: "Practical AI training for people and teams", url: "https://www.apexhuman.ai/", color: "#2F5BEA", active: true, sort: 20 },
+    { id: "b-maker", slug: "maker", name: "Maker", tagline: "One request, one finished deliverable", url: "https://www.makeragent.ai/", color: "#111827", active: true, sort: 30 },
+    { id: "b-internly", slug: "internly", name: "Internly", tagline: "Find your first internship", url: "https://internly.io/", color: "#7C3AED", active: true, sort: 40 },
+    { id: "b-paldo", slug: "paldo", name: "Paldo", tagline: "Scan receipts, earn points, win prizes", url: "https://www.paldo.to/", color: "#16A34A", active: false, sort: 80 },
+  ];
+  const q = (o) => ({ published: true, hashtags: [], platforms: ["tiktok", "instagram", "facebook"], max_videos_per_creator: 10, brief_url: "", cover_url: "", rules: "", brief: "", created_at: iso(now), ...o });
+  const quests = [
+    q({ id: "q1", slug: "onnit-handles-my-day", brand_id: "b-onnit", title: "Show Onnit running your day",
+      summary: "Film a real day where Onnit reminds, books, and replies for you on WhatsApp or Telegram.",
+      brief: "Pick one busy day and let Onnit take over the small stuff: reminders, quick replies, a price check.\n\nShow your real chat on screen. Keep it 30 to 60 seconds, in Taglish or English, and end with \"Try Onnit for free. Link in bio.\"",
+      rules: "Show your real Onnit chat on screen\nOnly show features you tried yourself\nTag @onnit.ai and use #OnnitCreator\nPut your Onnit referral link in your bio\nKeep the video public until winners are announced",
+      hashtags: ["#OnnitCreator", "#OnnitPH"], start_at: iso(now - 3 * day), end_at: iso(now + 24 * day) }),
+    q({ id: "q2", slug: "apex-human-build-with-ai", brand_id: "b-apex", title: "Build something with AI in 60 seconds",
+      summary: "Show one thing you built after an Apex Human lesson: a template, an ad, a chatbot, anything real.",
+      brief: "Take one Apex Human course or free lesson and build something with it.\n\nShow the before and after. Viewers should feel they could do it too.",
+      rules: "Show the thing you actually built\nMention which Apex Human course or lesson you used\nNo income promises\nTag @apexhuman.ai and use #BuiltWithApex",
+      hashtags: ["#BuiltWithApex"], platforms: ["tiktok", "instagram", "youtube"], start_at: iso(now - 1 * day), end_at: iso(now + 30 * day) }),
+    q({ id: "q3", slug: "maker-one-request", brand_id: "b-maker", title: "One request, one finished deliverable",
+      summary: "Give Maker a single request and film it delivering a finished deck, doc, or design.",
+      brief: "Think of a task you'd normally spend an afternoon on. Ask Maker once and show what comes back, uncut.",
+      rules: "One request only, no retakes edited in\nShow the final file\nTag @makeragent and use #MadeWithMaker",
+      hashtags: ["#MadeWithMaker"], start_at: iso(now - 6 * day), end_at: iso(now + 9 * day) }),
+    q({ id: "q4", slug: "internly-first-internship", brand_id: "b-internly", title: "My first internship story",
+      summary: "Tell students how you found (or are finding) your first internship, and how Internly helps.",
+      brief: "Share a real story: your first application, an interview, or what you wish you knew. Show Internly's listings on screen.",
+      rules: "Be a student or recent graduate\nShow Internly on screen\nTag @internly.io and use #InternlyStory",
+      hashtags: ["#InternlyStory"], start_at: iso(now + 5 * day), end_at: iso(now + 40 * day) }),
+    q({ id: "q5", slug: "onnit-pilot", brand_id: "b-onnit", title: "Onnit pilot creators", summary: "Our first round of Onnit creator videos.",
+      start_at: iso(now - 60 * day), end_at: iso(now - 20 * day) }),
+  ];
+  const r = (quest_id, type, o) => ({ id: "r" + Math.random().toString(36).slice(2, 8), quest_id, type, title: "", description: "", amount: null, currency: "PHP", rank_from: null, rank_to: null, quantity: null, image_url: "", sort: 100, ...o });
+  const rewards = [
+    r("q1", "fixed_prize", { title: "Top creator", amount: 5000, rank_from: 1, rank_to: 1, sort: 1 }),
+    r("q1", "fixed_prize", { title: "2nd and 3rd place", amount: 2500, rank_from: 2, rank_to: 3, sort: 2 }),
+    r("q1", "pool_share", { title: "Engagement pool", amount: 10000, description: "Split across every approved creator by their share of total engagement.", sort: 3 }),
+    r("q1", "commission", { title: "Referral commission", amount: 10, description: "On eligible payments from people who join through your link, for 1 year.", sort: 4 }),
+    r("q2", "physical", { title: "JBL Flip 6 speaker", amount: 7990, rank_from: 1, rank_to: 1, description: "For the creator with the most engagement.", sort: 1 }),
+    r("q2", "bounty", { title: "Per approved video", amount: 300, quantity: 40, description: "Paid for every approved video, up to 40 videos in total.", sort: 2 }),
+    r("q3", "physical", { title: "iPhone 16", amount: 52990, rank_from: 1, rank_to: 1, sort: 1 }),
+    r("q3", "pool_share", { title: "Engagement pool", amount: 15000, sort: 2 }),
+    r("q4", "bounty", { title: "Per approved video", amount: 200, quantity: 50, sort: 1 }),
+    r("q4", "fixed_prize", { title: "Best story", amount: 3000, rank_from: 1, rank_to: 1, sort: 2 }),
+    r("q5", "fixed_prize", { title: "Top creator", amount: 3000, rank_from: 1, rank_to: 1 }),
+  ];
+  const people = [["u1", "Juana D.", "juanadc"], ["u2", "Paolo R.", "paolo.r"], ["u3", "Bea L.", "bealim"], ["u4", "Gab T.", "gabtan"], ["u5", "Miko R.", "mikoramos"], ["u6", "Trina G.", "trinag"]];
+  const profiles = people.map(([id, display_name, handle]) => ({ id, email: handle + "@example.com", display_name, handle, tiktok: "@" + handle, instagram: "", facebook: "", youtube: "", threads: "", x: "", city: "Manila", created_at: iso(now - 9 * day) }));
+  profiles.push({ id: "demo-user", email: "you@example.com", display_name: "You", handle: "", tiktok: "", instagram: "", facebook: "", youtube: "", threads: "", x: "", city: "", created_at: iso(now) });
+  const joins = [], submissions = [], engagement = [];
+  let n = 0;
+  [["q1", ["u1", "u2", "u3", "u4", "u5", "u6"]], ["q2", ["u2", "u3", "u6"]], ["q3", ["u1", "u4", "u5"]], ["q5", ["u1", "u2"]]].forEach(([qid, users]) => {
+    users.forEach((uid, i) => {
+      joins.push({ quest_id: qid, user_id: uid, referral_link: "", joined_at: iso(now - (8 - i) * day) });
+      const count = 1 + (i % 3);
+      for (let k = 0; k < count; k++) {
+        n++;
+        const status = k === 2 ? "pending" : (i === 0 && k === 0 ? "featured" : (i === 5 && k === 1 ? "rejected" : "approved"));
+        const id = "s" + n;
+        submissions.push({ id, quest_id: qid, user_id: uid, title: ["Morning routine with Onnit", "Price check challenge", "Booking dinner in one chat", "Before and after", "First try", "Day in my life"][(n + k) % 6],
+          posted_on: new Date(now - (k + 1) * day).toISOString().slice(0, 10), tiktok: "https://www.tiktok.com/@" + uid + "/video/" + (7000 + n), instagram: k % 2 ? "https://www.instagram.com/reel/demo" + n : "", facebook: "", threads: "", youtube: "", x: "",
+          status, admin_note: "", created_at: iso(now - (k + 1) * day + 3600000), reviewed_at: null });
+        if (status !== "pending" && status !== "rejected") {
+          const base = 800 + ((n * 7919) % 9000);
+          engagement.push({ id: n * 10, submission_id: id, platform: "tiktok", views: base, likes: Math.round(base / 11), comments: Math.round(base / 70), shares: Math.round(base / 90), saves: Math.round(base / 120), note: "", source: "manual", checked_at: iso(now - day / 2) });
+        }
+      }
+    });
+  });
+  return { brands, quests, rewards, profiles, joins, submissions, engagement, admins: [{ email: "you@example.com" }], session: null, seq: 1000 };
+}
+let store = null;
+function db() {
+  if (store) return store;
+  try { const raw = localStorage.getItem(DEMO_KEY); if (raw) store = JSON.parse(raw); } catch (e) {}
+  if (!store) store = seed();
+  return store;
+}
+function save() { try { localStorage.setItem(DEMO_KEY, JSON.stringify(store)); } catch (e) {} }
+export function resetDemo() { store = seed(); save(); }
+const uid = () => "x" + (db().seq++).toString(36) + Math.random().toString(36).slice(2, 6);
+
+/* ======================================================================
+   Shared computations
+   ====================================================================== */
+export function questStatus(q, now = Date.now()) {
+  const s = new Date(q.start_at).getTime(), e = new Date(q.end_at).getTime();
+  return now < s ? "soon" : now > e ? "ended" : "live";
+}
+export const normLink = (u) => String(u || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^(www|m|vm|vt)\./, "").replace(/[?#].*$/, "").replace(/\/+$/, "");
+
+function latestPerLink(rows) {
+  const m = new Map();
+  rows.forEach((e) => { const k = e.submission_id + "|" + e.platform; const p = m.get(k); if (!p || e.checked_at > p.checked_at || (e.checked_at === p.checked_at && e.id > p.id)) m.set(k, e); });
+  return [...m.values()];
+}
+function demoLeaderboard(questId) {
+  const d = db();
+  const subs = d.submissions.filter((s) => s.quest_id === questId && (s.status === "approved" || s.status === "featured"));
+  const latest = latestPerLink(d.engagement.filter((e) => subs.some((s) => s.id === e.submission_id)));
+  const by = new Map();
+  subs.forEach((s) => {
+    if (!by.has(s.user_id)) by.set(s.user_id, { user_id: s.user_id, videos: 0, engagement: 0, views: 0, checked_at: null });
+    const t = by.get(s.user_id); t.videos++;
+    latest.filter((e) => e.submission_id === s.id).forEach((e) => {
+      t.engagement += METRICS.reduce((a, k) => a + (Number(e[k]) || 0), 0); t.views += Number(e.views) || 0;
+      if (!t.checked_at || e.checked_at > t.checked_at) t.checked_at = e.checked_at;
+    });
+  });
+  const rows = [...by.values()].sort((a, b) => b.engagement - a.engagement);
+  const total = rows.reduce((a, r) => a + r.engagement, 0);
+  let rank = 0, prev = null;
+  return rows.map((r, i) => {
+    if (r.engagement !== prev) { rank = i + 1; prev = r.engagement; }
+    const p = d.profiles.find((x) => x.id === r.user_id) || {};
+    return { quest_id: questId, creator: p.display_name || "Creator", handle: p.handle || null, videos: r.videos, engagement: r.engagement, views: r.views, checked_at: r.checked_at, rank, share: total ? r.engagement / total : 0, user_id: r.user_id };
+  });
+}
+
+/* Reward math used by both the public page and the admin payouts view */
+export function rewardsSummary(rewards) {
+  let cash = 0; const items = [];
+  (rewards || []).forEach((r) => {
+    const amt = Number(r.amount) || 0;
+    if (r.type === "fixed_prize") cash += amt * ((r.rank_to || r.rank_from || 1) - (r.rank_from || 1) + 1);
+    if (r.type === "pool_share") cash += amt;
+    if (r.type === "bounty" && r.quantity) cash += amt * r.quantity;
+    if (r.type === "physical") items.push(r.title);
+  });
+  return { cash, items };
+}
+export function payouts(rewards, board, approvedCountByUser) {
+  // returns Map(user_id or creator) -> { cash, items[] }
+  const out = new Map();
+  const get = (row) => { const k = row.user_id || row.creator; if (!out.has(k)) out.set(k, { cash: 0, items: [] }); return out.get(k); };
+  (rewards || []).forEach((r) => {
+    const amt = Number(r.amount) || 0;
+    if (r.type === "fixed_prize" || r.type === "physical") {
+      board.filter((b) => b.engagement > 0 && b.rank >= (r.rank_from || 1) && b.rank <= (r.rank_to || r.rank_from || 1)).forEach((b) => {
+        if (r.type === "fixed_prize") get(b).cash += amt; else get(b).items.push(r.title);
+      });
+    }
+    if (r.type === "pool_share") board.forEach((b) => { get(b).cash += Math.floor(amt * b.share); });
+    if (r.type === "bounty" && approvedCountByUser) {
+      let left = r.quantity || Infinity;
+      board.forEach((b) => { const n = Math.min(approvedCountByUser.get(b.user_id || b.creator) || 0, left); left -= n; get(b).cash += n * amt; });
+    }
+  });
+  return out;
+}
+
+/* ======================================================================
+   Public reads
+   ====================================================================== */
+export async function listBrands({ all = false } = {}) {
+  if (DEMO) return db().brands.filter((b) => all || b.active).sort((a, b) => a.sort - b.sort);
+  const c = await client();
+  let q = c.from("brands").select("*").order("sort");
+  return must(await q);
+}
+
+export async function listQuests({ includeDrafts = false } = {}) {
+  if (DEMO) {
+    const d = db();
+    return d.quests.filter((q) => includeDrafts || q.published).map((q) => decorate(q, d));
+  }
+  const c = await client();
+  const [quests, stats] = await Promise.all([
+    must(await c.from("quests").select("*, brand:brands(*), rewards:quest_rewards(*)").order("end_at")),
+    must(await c.from("quest_stats").select("*")),
+  ]);
+  return quests.filter((q) => includeDrafts || q.published).map((q) => ({ ...q, rewards: (q.rewards || []).sort((a, b) => a.sort - b.sort), stats: stats.find((s) => s.quest_id === q.id) || { creators: 0, videos: 0 } }));
+}
+function decorate(q, d) {
+  return { ...q, brand: d.brands.find((b) => b.id === q.brand_id) || null, rewards: d.rewards.filter((r) => r.quest_id === q.id).sort((a, b) => a.sort - b.sort),
+    stats: { creators: d.joins.filter((j) => j.quest_id === q.id).length, videos: d.submissions.filter((s) => s.quest_id === q.id && (s.status === "approved" || s.status === "featured")).length } };
+}
+export async function getQuest(slug) {
+  const all = await listQuests({ includeDrafts: true });
+  return all.find((q) => q.slug === slug) || null;
+}
+export async function leaderboard(questId) {
+  if (DEMO) return demoLeaderboard(questId);
+  const c = await client();
+  return must(await c.from("quest_leaderboard").select("*").eq("quest_id", questId).order("rank").limit(100));
+}
+export async function publicSubmissions(questId) {
+  if (DEMO) {
+    const d = db();
+    return d.submissions.filter((s) => s.quest_id === questId && (s.status === "approved" || s.status === "featured"))
+      .map((s) => ({ ...s, featured: s.status === "featured", creator: (d.profiles.find((p) => p.id === s.user_id) || {}).display_name || "Creator" }))
+      .sort((a, b) => (b.featured - a.featured) || (b.created_at > a.created_at ? 1 : -1));
+  }
+  const c = await client();
+  return must(await c.from("public_submissions").select("*").eq("quest_id", questId).order("featured", { ascending: false }).order("created_at", { ascending: false }).limit(200));
+}
+
+/* ======================================================================
+   Auth
+   ====================================================================== */
+export async function getUser() {
+  if (DEMO) { const s = db().session; return s ? { id: s.id, email: s.email } : null; }
+  const c = await client();
+  const { data } = await c.auth.getSession();
+  return data.session ? { id: data.session.user.id, email: data.session.user.email } : null;
+}
+export async function onAuth(cb) {
+  if (DEMO) return;
+  const c = await client();
+  c.auth.onAuthStateChange((_e, session) => cb(session ? { id: session.user.id, email: session.user.email } : null));
+}
+export async function sendMagicLink(email, redirectPath) {
+  if (DEMO) { db().session = { id: "demo-user", email: "you@example.com" }; save(); return { demo: true }; }
+  const c = await client();
+  const redirect = new URL(redirectPath || location.pathname + location.search, location.origin).href;
+  must(await c.auth.signInWithOtp({ email, options: { emailRedirectTo: redirect } }));
+  return { demo: false };
+}
+export async function signOut() {
+  if (DEMO) { db().session = null; save(); return; }
+  const c = await client(); await c.auth.signOut();
+}
+export async function isAdmin() {
+  if (DEMO) { const s = db().session; return !!s && db().admins.some((a) => a.email === s.email); }
+  const c = await client();
+  const { data, error } = await c.rpc("is_admin");
+  return !error && data === true;
+}
+
+/* ======================================================================
+   Creator actions
+   ====================================================================== */
+export async function myProfile() {
+  const u = await getUser(); if (!u) return null;
+  if (DEMO) return { ...db().profiles.find((p) => p.id === u.id), email: u.email };
+  const c = await client();
+  const p = must(await c.from("profiles").select("*").eq("id", u.id).maybeSingle());
+  return { ...(p || { id: u.id }), email: u.email };
+}
+export async function saveProfile(fields) {
+  const u = await getUser(); if (!u) throw new Error("Sign in first.");
+  const clean = {};
+  ["display_name", "handle", "tiktok", "instagram", "facebook", "youtube", "threads", "x", "city"].forEach((k) => { if (k in fields) clean[k] = String(fields[k] || "").trim() || (k === "display_name" ? "" : null); });
+  if (clean.handle) clean.handle = clean.handle.replace(/^@/, "").toLowerCase();
+  if (DEMO) { Object.assign(db().profiles.find((p) => p.id === u.id), clean); save(); return; }
+  const c = await client();
+  clean.updated_at = new Date().toISOString();
+  must(await c.from("profiles").update(clean).eq("id", u.id));
+}
+export async function myJoins() {
+  const u = await getUser(); if (!u) return [];
+  if (DEMO) return db().joins.filter((j) => j.user_id === u.id);
+  const c = await client();
+  return must(await c.from("quest_joins").select("*").eq("user_id", u.id));
+}
+export async function joinQuest(questId, referral) {
+  const u = await getUser(); if (!u) throw new Error("Sign in first.");
+  if (DEMO) {
+    const d = db(), q = d.quests.find((x) => x.id === questId);
+    if (!q || questStatus(q) === "ended") throw new Error("This quest isn't open.");
+    if (!d.joins.some((j) => j.quest_id === questId && j.user_id === u.id)) d.joins.push({ quest_id: questId, user_id: u.id, referral_link: referral || "", joined_at: new Date().toISOString() });
+    save(); return;
+  }
+  const c = await client();
+  const { error } = await c.from("quest_joins").insert({ quest_id: questId, referral_link: referral || null });
+  if (error && !/duplicate key/.test(error.message)) throw new Error(error.message);
+}
+export async function mySubmissions() {
+  const u = await getUser(); if (!u) return [];
+  if (DEMO) {
+    const d = db();
+    return d.submissions.filter((s) => s.user_id === u.id).map((s) => ({ ...s, engagement: latestPerLink(d.engagement.filter((e) => e.submission_id === s.id)) }));
+  }
+  const c = await client();
+  const subs = must(await c.from("submissions").select("*").eq("user_id", u.id).order("created_at", { ascending: false }));
+  if (!subs.length) return [];
+  const eng = must(await c.from("latest_engagement").select("*").in("submission_id", subs.map((s) => s.id)));
+  return subs.map((s) => ({ ...s, engagement: eng.filter((e) => e.submission_id === s.id) }));
+}
+export async function submitVideo(questId, f) {
+  const u = await getUser(); if (!u) throw new Error("Sign in first.");
+  const row = { quest_id: questId, title: String(f.title || "").trim(), posted_on: f.posted_on };
+  PLATFORMS.forEach(([k]) => { const v = String(f[k] || "").trim(); row[k] = v ? (/^https?:\/\//i.test(v) ? v : "https://" + v) : null; });
+  if (DEMO) {
+    const d = db(), q = d.quests.find((x) => x.id === questId);
+    if (!d.joins.some((j) => j.quest_id === questId && j.user_id === u.id)) throw new Error("Join the quest before submitting.");
+    if (questStatus(q) !== "live") throw new Error("This quest isn't accepting videos right now.");
+    const links = PLATFORMS.map(([k]) => normLink(row[k])).filter(Boolean);
+    if (!links.length) throw new Error("Add at least one post link.");
+    if (d.submissions.some((s) => PLATFORMS.some(([k]) => s[k] && links.includes(normLink(s[k]))))) throw new Error("This video was already submitted.");
+    d.submissions.push({ id: uid(), user_id: u.id, status: "pending", admin_note: "", created_at: new Date().toISOString(), reviewed_at: null, ...row });
+    save(); return;
+  }
+  const c = await client();
+  must(await c.from("submissions").insert(row));
+}
+
+/* ======================================================================
+   Admin
+   ====================================================================== */
+export const admin = {
+  async brands() { return listBrands({ all: true }); },
+  async saveBrand(b) {
+    const row = { slug: b.slug, name: b.name, tagline: b.tagline || "", url: b.url || null, logo_url: b.logo_url || null, color: b.color || "#17123B", active: !!b.active, sort: Number(b.sort) || 100 };
+    if (DEMO) { const d = db(); if (b.id) Object.assign(d.brands.find((x) => x.id === b.id), row); else d.brands.push({ id: uid(), ...row }); save(); return; }
+    const c = await client();
+    must(b.id ? await c.from("brands").update(row).eq("id", b.id) : await c.from("brands").insert(row));
+  },
+  async quests() { return listQuests({ includeDrafts: true }); },
+  async saveQuest(q, rewards) {
+    const row = { slug: q.slug, brand_id: q.brand_id, title: q.title, summary: q.summary || "", brief: q.brief || "", rules: q.rules || "", cover_url: q.cover_url || null,
+      hashtags: q.hashtags || [], platforms: q.platforms || [], brief_url: q.brief_url || null, start_at: q.start_at, end_at: q.end_at, published: !!q.published,
+      max_videos_per_creator: Number(q.max_videos_per_creator) || 10 };
+    const rw = (rewards || []).map((r, i) => ({ type: r.type, title: r.title || "", description: r.description || "", amount: r.amount === "" || r.amount == null ? null : Number(r.amount),
+      currency: r.currency || "PHP", rank_from: r.rank_from ? Number(r.rank_from) : null, rank_to: r.rank_to ? Number(r.rank_to) : null, quantity: r.quantity ? Number(r.quantity) : null, image_url: r.image_url || null, sort: i + 1 }));
+    if (DEMO) {
+      const d = db(); let id = q.id;
+      if (id) Object.assign(d.quests.find((x) => x.id === id), row); else { id = uid(); d.quests.push({ id, created_at: new Date().toISOString(), ...row }); }
+      d.rewards = d.rewards.filter((r) => r.quest_id !== id).concat(rw.map((r) => ({ id: uid(), quest_id: id, ...r })));
+      save(); return id;
+    }
+    const c = await client();
+    let id = q.id;
+    if (id) must(await c.from("quests").update(row).eq("id", id));
+    else id = must(await c.from("quests").insert(row).select("id").single()).id;
+    must(await c.from("quest_rewards").delete().eq("quest_id", id));
+    if (rw.length) must(await c.from("quest_rewards").insert(rw.map((r) => ({ ...r, quest_id: id }))));
+    return id;
+  },
+  async submissions({ questId, status } = {}) {
+    if (DEMO) {
+      const d = db();
+      return d.submissions.filter((s) => (!questId || s.quest_id === questId) && (!status || s.status === status))
+        .map((s) => ({ ...s, profile: d.profiles.find((p) => p.id === s.user_id) || {}, engagement: latestPerLink(d.engagement.filter((e) => e.submission_id === s.id)) }))
+        .sort((a, b) => (a.created_at > b.created_at ? -1 : 1));
+    }
+    const c = await client();
+    let q = c.from("submissions").select("*, profile:profiles(*)").order("created_at", { ascending: false }).limit(1000);
+    if (questId) q = q.eq("quest_id", questId);
+    if (status) q = q.eq("status", status);
+    const subs = must(await q);
+    if (!subs.length) return [];
+    const eng = must(await c.from("latest_engagement").select("*").in("submission_id", subs.map((s) => s.id)));
+    return subs.map((s) => ({ ...s, profile: s.profile || {}, engagement: eng.filter((e) => e.submission_id === s.id) }));
+  },
+  async review(id, status, note) {
+    if (DEMO) { const s = db().submissions.find((x) => x.id === id); s.status = status; if (note !== undefined) s.admin_note = note; s.reviewed_at = new Date().toISOString(); save(); return; }
+    const c = await client();
+    const patch = { status }; if (note !== undefined) patch.admin_note = note;
+    must(await c.from("submissions").update(patch).eq("id", id));
+  },
+  async note(id, note) {
+    if (DEMO) { db().submissions.find((x) => x.id === id).admin_note = note; save(); return; }
+    const c = await client(); must(await c.from("submissions").update({ admin_note: note }).eq("id", id));
+  },
+  async addEngagement(rows) {
+    const clean = rows.map((r) => ({ submission_id: r.submission_id, platform: r.platform, note: r.note || "", source: r.source || "manual",
+      ...Object.fromEntries(METRICS.map((k) => [k, r[k] === "" || r[k] == null ? null : Math.max(0, Math.round(Number(r[k])))])) }));
+    if (DEMO) { const d = db(); clean.forEach((r) => d.engagement.push({ id: d.seq++, checked_at: new Date().toISOString(), ...r })); save(); return; }
+    const c = await client(); must(await c.from("engagement").insert(clean));
+  },
+  async creators() {
+    if (DEMO) { const d = db(); return d.profiles.filter((p) => p.id !== "demo-user" || d.joins.some((j) => j.user_id === p.id)).map((p) => ({ ...p })); }
+    const c = await client(); return must(await c.from("profiles").select("*").order("created_at", { ascending: false }).limit(2000));
+  },
+  async joins() {
+    if (DEMO) return db().joins;
+    const c = await client(); return must(await c.from("quest_joins").select("*").limit(5000));
+  },
+  async admins() {
+    if (DEMO) return db().admins;
+    const c = await client(); return must(await c.from("admins").select("*").order("added_at"));
+  },
+  async addAdmin(email) {
+    const e = String(email || "").trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) throw new Error("Enter a valid email.");
+    if (DEMO) { if (!db().admins.some((a) => a.email === e)) db().admins.push({ email: e }); save(); return; }
+    const c = await client(); must(await c.from("admins").insert({ email: e }));
+  },
+  async removeAdmin(email) {
+    if (DEMO) { db().admins = db().admins.filter((a) => a.email !== email); save(); return; }
+    const c = await client(); must(await c.from("admins").delete().eq("email", email));
+  },
+  leaderboard,
+};

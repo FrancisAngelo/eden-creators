@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eden Creators: Quests for creators</title>
+<meta name="description" content="Make videos about Eden products like Onnit, Apex Human, Maker, and Internly, and earn cash, product prizes, and commissions.">
+<meta property="og:title" content="Eden Creators">
+<meta property="og:description" content="Pick a quest, post a video, get rewarded.">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Unbounded:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+<div id="topbar"></div>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <h1>Post about products you'd actually use. Get rewarded.</h1>
+        <p class="lede">Eden builds AI products like Onnit, Apex Human, Maker, and Internly. Pick a quest, make a short video about it, and earn cash, gadgets, or commission when it performs.</p>
+        <div class="hero-actions">
+          <a class="btn btn-gold" href="#quests">Browse quests</a>
+          <a class="btn btn-ghost" href="#how">How it works</a>
+        </div>
+        <p class="hero-facts" id="hero-facts"></p>
+      </div>
+      <div class="ticket-fan" id="fan" aria-hidden="true"></div>
+    </div>
+  </section>
+
+  <section class="board" id="quests" aria-labelledby="quests-title">
+    <div class="wrap">
+      <div class="board-head">
+        <h2 id="quests-title">Quests</h2>
+        <div class="seg" role="group" aria-label="Show quests">
+          <button type="button" data-f="live" aria-pressed="true">Live</button>
+          <button type="button" data-f="soon" aria-pressed="false">Upcoming</button>
+          <button type="button" data-f="ended" aria-pressed="false">Ended</button>
+          <button type="button" data-f="joined" aria-pressed="false">Joined</button>
+        </div>
+      </div>
+      <div class="chips" id="brand-chips" role="group" aria-label="Filter by product"></div>
+      <div class="grid" id="quest-grid" aria-live="polite"><div class="empty">Loading quests…</div></div>
+    </div>
+  </section>
+
+  <section class="band" id="how" aria-labelledby="how-title">
+    <div class="wrap">
+      <h2 id="how-title">How it works</h2>
+      <p class="muted" style="margin-top:10px;max-width:60ch">No follower minimum. If you can make a short video, you can join.</p>
+      <ol class="steps">
+        <li><h3>Sign in with your email</h3><p>We send you a link. No password to remember.</p></li>
+        <li><h3>Join a quest</h3><p>Read the brief and rewards, then tap Join. Some quests ask for your referral link.</p></li>
+        <li><h3>Post your video</h3><p>Try the product first, film the real thing, and post it with the quest hashtag.</p></li>
+        <li><h3>Submit and climb</h3><p>Send your post links. Once approved, your views and engagement count toward the leaderboard.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="section" id="faq" aria-labelledby="faq-title">
+    <div class="wrap">
+      <h2 id="faq-title">Questions</h2>
+      <div class="faq">
+        <details><summary>Do I need a lot of followers?</summary><p>No. Many quests pay per approved video or share a pool by engagement, so smaller creators earn too.</p></details>
+        <details><summary>What kinds of rewards are there?</summary><p>Each quest lists its own: cash prizes for top creators, an engagement pool split by everyone's share, a fixed amount per approved video, referral commission, or products like phones and speakers.</p></details>
+        <details><summary>How is engagement counted?</summary><p>We add up views, likes, comments, shares, and saves from the public posts you submit. Numbers are checked regularly and verified by the team before rewards go out.</p></details>
+        <details><summary>Can I join more than one quest?</summary><p>Yes. Join as many as you like. Each video counts for the quest you submit it to.</p></details>
+        <details><summary>When do I get paid?</summary><p>After a quest ends, the team checks the final numbers and contacts winners by email to arrange cash or prize delivery.</p></details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer"><div class="wrap">
+  <span>Eden Creators by Eden Holdings Philippines Inc.</span>
+  <span><a href="me.html">My quests</a></span>
+</div></footer>
+
+<script type="module" src="assets/js/hub.js"></script>
+</body>
+</html>
