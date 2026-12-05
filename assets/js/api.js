@@ -371,13 +371,17 @@ export const admin = {
         .sort((a, b) => (a.created_at > b.created_at ? -1 : 1));
     }
     const c = await client();
-    let q = c.from("submissions").select("*, profile:profiles(*)").order("created_at", { ascending: false }).limit(1000);
+    let q = c.from("submissions").select("*").order("created_at", { ascending: false }).limit(1000);
     if (questId) q = q.eq("quest_id", questId);
     if (status) q = q.eq("status", status);
     const subs = must(await q);
     if (!subs.length) return [];
-    const eng = must(await c.from("latest_engagement").select("*").in("submission_id", subs.map((s) => s.id)));
-    return subs.map((s) => ({ ...s, profile: s.profile || {}, engagement: eng.filter((e) => e.submission_id === s.id) }));
+    const ids = subs.map((s) => s.id), users = [...new Set(subs.map((s) => s.user_id))];
+    const [eng, profs] = await Promise.all([
+      c.from("latest_engagement").select("*").in("submission_id", ids).then(must),
+      c.from("profiles").select("*").in("id", users).then(must),
+    ]);
+    return subs.map((s) => ({ ...s, profile: profs.find((p) => p.id === s.user_id) || {}, engagement: eng.filter((e) => e.submission_id === s.id) }));
   },
   async review(id, status, note) {
     if (DEMO) { const s = db().submissions.find((x) => x.id === id); s.status = status; if (note !== undefined) s.admin_note = note; s.reviewed_at = new Date().toISOString(); save(); return; }
@@ -397,7 +401,7 @@ export const admin = {
   },
   async creators() {
     if (DEMO) { const d = db(); return d.profiles.filter((p) => p.id !== "demo-user" || d.joins.some((j) => j.user_id === p.id)).map((p) => ({ ...p })); }
-    const c = await client(); return must(await c.from("profiles").select("*").order("created_at", { ascending: false }).limit(2000));
+    const c = await client(); return must(await c.from("profiles").select("*").order("created_at", { ascending: false }).limit(2000)).filter((p) => !String(p.email || "").endsWith("@" + TEAM_DOMAIN));
   },
   async joins() {
     if (DEMO) return db().joins;
