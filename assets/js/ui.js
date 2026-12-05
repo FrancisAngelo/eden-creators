@@ -67,7 +67,7 @@ export function topReward(rewards) {
 }
 
 /* ---------- header + sign-in ---------- */
-const MARK = '<svg viewBox="0 0 24 24" fill="none" stroke="#86C633" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M12 8c0-2.5 2-4 4.5-4 0 3-2 4.5-4.5 4.5M12 12c0-2.5-2-4-4.5-4 0 3 2 4.5 4.5 4.5"/></svg>';
+
 export async function mountHeader(active) {
   const host = $("#topbar");
   const user = await getUser();
@@ -75,7 +75,7 @@ export async function mountHeader(active) {
   host.innerHTML = `
     ${DEMO ? '<div class="demo-bar">Demo mode: sample data, saved only in this browser. Connect Supabase to go live.</div>' : ""}
     <header class="topbar"><div class="wrap">
-      <a class="logo" href="index.html" aria-label="Eden Creators home"><span class="logo-mark">${MARK}</span>eden <span>creators</span></a>
+      <a class="logo" href="index.html" aria-label="Eden Creators home"><img class="logo-mark" src="assets/img/logo.png" alt="" width="40" height="40">Eden <span>Creators</span></a>
       <nav class="nav" aria-label="Main">
         <a href="index.html#quests" ${active === "quests" ? 'aria-current="page"' : ""}>Quests</a>
         <a href="index.html#how">How it works</a>
@@ -122,27 +122,39 @@ function ensureDialog() {
 export function openSignIn(next) { ensureDialog(); if (next) dlg.dataset.next = next; dlg.showModal(); setTimeout(() => $("#signin-email", dlg).focus(), 30); }
 export async function doSignOut() { await signOut(); location.href = "index.html"; }
 
+/* Thumbnails from the Eden Ventures projects page, used as default quest covers */
+export const PROJECT_THUMBS = ["onnit", "apex-human", "maker", "citizenai", "chika", "movara", "paldo", "sidequest", "xentry"];
+export function coverFor(q) {
+  if (safeUrl(q.cover_url)) return q.cover_url;
+  const slug = q.brand?.slug;
+  return PROJECT_THUMBS.includes(slug) ? `assets/img/projects/${slug}.webp` : "";
+}
+
 export function ticketHTML(q, opts = {}) {
   const st = opts.status;
   const top = topReward(q.rewards);
   const more = Math.max(0, (q.rewards || []).length - 1);
   const when = st === "live" ? timeLeft(q.end_at) : st === "soon" ? startsIn(q.start_at) : "Ended " + fmtDate(q.end_at);
+  const cover = coverFor(q);
   return `<a class="ticket" href="quest.html?q=${encodeURIComponent(q.slug)}" style="--brand:${esc(q.brand?.color || "#86C633")}">
+    <div class="ticket-cover">
+      ${cover ? `<img src="${esc(cover)}" alt="" loading="lazy">` : `<span class="cover-fallback">${esc(q.brand?.name || "")}</span>`}
+      <span class="ticket-brand">${brandDot(q.brand)}${esc(q.brand?.name || "")}</span>
+      <span class="status-tag ${st}">${st === "live" ? "Live" : st === "soon" ? "Upcoming" : "Ended"}</span>
+      <div class="ticket-prize">
+        <span class="stub-label">${esc(top.label)}</span>
+        <span class="stub-value">${esc(top.value)}</span>
+        ${more ? `<span class="stub-more">+${more} more reward${more === 1 ? "" : "s"}</span>` : ""}
+      </div>
+    </div>
     <div class="ticket-main">
-      <div class="ticket-brand">${brandDot(q.brand)}${esc(q.brand?.name || "")}</div>
       <h3>${esc(q.title)}</h3>
       <p class="ticket-sum">${esc(q.summary)}</p>
       <div class="ticket-meta">
-        <span class="status ${st}">${st === "live" ? "Live" : st === "soon" ? "Upcoming" : "Ended"}</span>
         <span>${esc(when)}</span>
         <span><b>${num(q.stats?.creators)}</b> joined</span>
-        ${opts.joined ? '<span><b>You joined</b></span>' : ""}
+        ${opts.joined ? '<span class="you">You joined</span>' : ""}
       </div>
-    </div>
-    <div class="ticket-stub">
-      <span class="stub-label">${esc(top.label)}</span>
-      <span class="stub-value${String(top.value).length > 10 ? " long" : ""}">${esc(top.value)}</span>
-      ${more ? `<span class="stub-more">+${more} more reward${more === 1 ? "" : "s"}</span>` : ""}
     </div>
   </a>`;
 }

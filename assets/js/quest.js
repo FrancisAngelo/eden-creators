@@ -1,6 +1,6 @@
 import { getQuest, leaderboard, publicSubmissions, myJoins, joinQuest, submitVideo, mySubmissions, questStatus, rewardsSummary, payouts, PLATFORMS } from "./api.js";
 import { TIMEZONE } from "./config.js";
-import { $, $$, esc, safeUrl, num, money, compact, fmtDate, fmtWhen, timeLeft, startsIn, brandDot, mountHeader, openSignIn, toast, REWARD_TYPES, rankLabel, rewardHeadline } from "./ui.js";
+import { $, $$, esc, safeUrl, num, money, compact, fmtDate, fmtWhen, timeLeft, startsIn, brandDot, mountHeader, openSignIn, toast, REWARD_TYPES, rankLabel, rewardHeadline, coverFor } from "./ui.js";
 
 const slug = new URLSearchParams(location.search).get("q") || "";
 let Q, USER, JOINED = false;
@@ -38,7 +38,7 @@ function render() {
           <span><b>${num(Q.stats?.creators)}</b> joined</span>
         </div>
       </div>
-      <div class="q-cta">${cta}</div>
+      <div class="q-cta">${coverFor(Q) ? `<img class="q-cover" src="${esc(coverFor(Q))}" alt="">` : ""}${cta}</div>
     </div>
   </section>
   <nav class="q-nav" aria-label="Quest sections"><div class="wrap">

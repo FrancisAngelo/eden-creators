@@ -192,6 +192,7 @@ function editorHTML(q) {
       <div class="field"><label for="q-tags">Hashtags</label><input id="q-tags" name="hashtags" value="${esc((q.hashtags || []).join(" "))}" placeholder="#OnnitCreator #OnnitPH"></div>
       <div class="field"><label for="q-brief-url">Full brief link (optional)</label><input id="q-brief-url" name="brief_url" type="url" value="${esc(q.brief_url || "")}" placeholder="Canva or Google Docs link"></div>
     </div>
+    <div class="field"><label for="q-cover">Cover image link (optional)</label><input id="q-cover" name="cover_url" type="url" value="${esc(q.cover_url || "")}" placeholder="Square image works best"><span class="hint">Leave empty to use the product's Eden thumbnail.</span></div>
     <div class="field"><label>Platforms</label><div class="checks">${PLATFORMS.map(([k, l]) => `<label><input type="checkbox" name="platforms" value="${k}" ${(q.platforms || []).includes(k) ? "checked" : ""}> ${l}</label>`).join("")}</div></div>
     <h3 style="margin:18px 0 6px">Rewards</h3><p class="hint">Mix any reward types. Each one shows as its own card on the quest page.</p>
     <div id="rw-list">${(q.rewards || []).map(rewardRow).join("")}</div>
@@ -228,7 +229,7 @@ function bindEditor() {
     const msg = $("#q-msg"), fd = new FormData(form);
     const data = { id: q.id, brand_id: fd.get("brand_id"), title: fd.get("title").trim(), slug: fd.get("slug").trim(), summary: fd.get("summary"), brief: fd.get("brief"), rules: fd.get("rules"),
       start_at: fromLocal(fd.get("start_at")), end_at: fromLocal(fd.get("end_at")), hashtags: String(fd.get("hashtags") || "").split(/[\s,]+/).filter(Boolean).map((h) => (h.startsWith("#") ? h : "#" + h)),
-      brief_url: fd.get("brief_url"), platforms: fd.getAll("platforms"), published: fd.get("published") === "on", max_videos_per_creator: fd.get("max_videos_per_creator") };
+      brief_url: fd.get("brief_url"), cover_url: fd.get("cover_url"), platforms: fd.getAll("platforms"), published: fd.get("published") === "on", max_videos_per_creator: fd.get("max_videos_per_creator") };
     const rewards = collectRewards();
     const err = !data.title ? "Add a title." : !/^[a-z0-9-]{2,60}$/.test(data.slug) ? "The link name can only use lowercase letters, numbers, and dashes." : !data.start_at || !data.end_at || data.end_at <= data.start_at ? "The end must be after the start." : !data.platforms.length ? "Pick at least one platform." :
       S.quests.some((x) => x.slug === data.slug && x.id !== q.id) ? "Another quest already uses that link name." :

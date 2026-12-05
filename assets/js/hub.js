@@ -1,14 +1,15 @@
 import { listQuests, listBrands, myJoins, questStatus, rewardsSummary } from "./api.js";
-import { $, $$, esc, money, num, brandDot, ticketHTML, mountHeader, openSignIn } from "./ui.js";
+import { $, $$, esc, money, num, brandDot, ticketHTML, mountHeader, openSignIn, PROJECT_THUMBS } from "./ui.js";
 
 let QUESTS = [], JOINED = new Set(), FILTER = "live", BRAND = "";
 
 async function main() {
+  renderMosaic();
   const user = await mountHeader("quests");
   try {
     const [quests, brands, joins] = await Promise.all([listQuests(), listBrands(), myJoins()]);
     QUESTS = quests; JOINED = new Set(joins.map((j) => j.quest_id));
-    renderFacts(); renderFan(); renderChips(brands); render();
+    renderFacts(); renderChips(brands); render();
   } catch (err) {
     console.error(err);
     $("#quest-grid").innerHTML = '<div class="empty">Quests couldn\'t load. Check your connection and refresh the page.</div>';
@@ -27,9 +28,10 @@ function renderFacts() {
     ? `<span><b>${money(cash)}</b> in live cash rewards</span>${items.length ? `<span><b>${num(items.length)}</b> product prize${items.length === 1 ? "" : "s"}</span>` : ""}<span><b>${num(live.length)}</b> live quest${live.length === 1 ? "" : "s"}</span><span><b>${num(creators)}</b> creators joined</span>`
     : "New quests are on the way.";
 }
-function renderFan() {
-  const pick = QUESTS.filter((q) => questStatus(q) === "live").slice(0, 3);
-  $("#fan").innerHTML = pick.map((q) => ticketHTML(q, { status: "live" }).replace("<a ", '<a tabindex="-1" ')).join("");
+function renderMosaic() {
+  // three rows of Eden project thumbnails, each row repeated so the slide loops without a gap
+  const rows = [0, 3, 6, 1].map((off) => { const r = PROJECT_THUMBS.slice(off).concat(PROJECT_THUMBS.slice(0, off)); return r.concat(r, r); });
+  $("#mosaic").innerHTML = rows.map((r) => `<div class="mosaic-row">${r.concat(r).map((s) => `<img src="assets/img/projects/${s}.webp" alt="" width="190" height="190" decoding="async">`).join("")}</div>`).join("");
 }
 function renderChips(brands) {
   const used = brands.filter((b) => QUESTS.some((q) => q.brand_id === b.id));
