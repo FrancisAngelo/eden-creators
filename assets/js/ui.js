@@ -50,6 +50,7 @@ export const REWARD_TYPES = {
   bounty: "Per approved video",
   commission: "Referral commission",
   physical: "Product prize",
+  signup_bounty: "Per sign-up",
 };
 export function rankLabel(r) {
   const a = r.rank_from, b = r.rank_to || r.rank_from;
@@ -61,6 +62,7 @@ export function rewardHeadline(r) {
   if (r.type === "commission") return `${Number(r.amount || 0)}%`;
   if (r.type === "physical") return r.title || "Prize";
   if (r.type === "bounty") return `${money(r.amount, r.currency)}/video`;
+  if (r.type === "signup_bounty") return `${money(r.amount, r.currency)}/sign-up`;
   return money(r.amount, r.currency);
 }
 /* the single most attractive reward, for the ticket stub */
@@ -73,6 +75,7 @@ export function topReward(rewards) {
   if (fixed && (!pool || fixed.amount >= pool.amount)) return { label: "Top prize", value: money(fixed.amount, fixed.currency) };
   if (pool) return { label: "Pool", value: money(pool.amount, pool.currency) };
   const b = rs.find((r) => r.type === "bounty"); if (b) return { label: "Per video", value: money(b.amount, b.currency) };
+  const sb = rs.find((r) => r.type === "signup_bounty"); if (sb) return { label: "Per sign-up", value: money(sb.amount, sb.currency) };
   const c = rs.find((r) => r.type === "commission"); if (c) return { label: "Commission", value: c.amount + "%" };
   return { label: "Rewards", value: "See campaign" };
 }

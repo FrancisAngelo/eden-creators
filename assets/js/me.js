@@ -1,4 +1,4 @@
-import { myProfile, saveProfile, myJoins, mySubmissions, listQuests, questStatus } from "./api.js";
+import { myProfile, saveProfile, myJoins, mySubmissions, listQuests, questStatus, myLinkStats, linkFor } from "./api.js";
 import { $, esc, num, fmtDate, timeLeft, mountHeader, doSignOut, toast } from "./ui.js";
 
 const STATUS = { pending: "In review", approved: "Approved", featured: "Featured", rejected: "Not approved" };
@@ -10,7 +10,7 @@ async function main() {
     $("#me").innerHTML = `<div style="padding:80px 0;max-width:520px"><h1 style="font-size:2rem">My campaigns</h1><p class="muted" style="margin-top:10px">Sign in to see the campaigns you joined, your videos, and their review status.</p><button class="btn" type="button" data-signin data-next="me.html" style="margin-top:20px">Sign in</button></div>`;
     return;
   }
-  const [profile, joins, subs, quests] = await Promise.all([myProfile(), myJoins(), mySubmissions(), listQuests()]);
+  const [profile, joins, subs, quests, links] = await Promise.all([myProfile(), myJoins(), mySubmissions(), listQuests(), myLinkStats().catch(() => [])]);
   const byId = new Map(quests.map((q) => [q.id, q]));
   const mine = joins.map((j) => byId.get(j.quest_id)).filter(Boolean).sort((a, b) => (questStatus(a) === "live" ? -1 : 1) - (questStatus(b) === "live" ? -1 : 1));
   const approved = subs.filter((s) => s.status === "approved" || s.status === "featured").length;
@@ -27,6 +27,7 @@ async function main() {
           return `<article class="mine-q" style="--brand:${esc(q.brand?.color || "#86C633")}">
             <header><span><a href="quest.html?q=${encodeURIComponent(q.slug)}">${esc(q.title)}</a><br><span class="faint small">${esc(q.brand?.name || "")} · ${st === "live" ? esc(timeLeft(q.end_at)) : st === "soon" ? "Opens " + esc(fmtDate(q.start_at)) : "Ended"}</span></span>
               ${st === "live" ? `<a class="btn btn-sm" href="quest.html?q=${encodeURIComponent(q.slug)}#submit">Submit a video</a>` : ""}</header>
+            ${(() => { const l = links.find((x) => x.quest_id === q.id); return l ? `<div class="mine-sub"><span class="small"><span class="faint">Your link</span><br><a href="${esc(linkFor(l.ref_code))}" target="_blank" rel="noopener">${esc(linkFor(l.ref_code).replace(/^https?:\/\//, ""))}</a></span><span class="small">${num(l.clicks)} opens</span><span class="small"><b>${num(l.signups)}</b> sign-ups</span></div>` : ""; })()}
             ${s.length ? s.map((v) => `<div class="mine-sub"><span><b>${esc(v.title)}</b><br><span class="faint small">Sent ${esc(fmtDate(v.created_at))}${v.status === "rejected" && v.admin_note ? " · " + esc(v.admin_note) : ""}</span></span>
               <span class="small">${(v.engagement || []).length ? num(v.engagement.reduce((x, e) => x + ["views", "likes", "comments", "shares", "saves"].reduce((y, k) => y + (Number(e[k]) || 0), 0), 0)) + " engagement" : ""}</span>
               <span class="pill ${esc(v.status)}">${STATUS[v.status]}</span></div>`).join("") : '<div class="mine-sub"><span class="muted small">No videos submitted yet.</span></div>'}

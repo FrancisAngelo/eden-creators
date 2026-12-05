@@ -20,7 +20,7 @@ const must = ({ data, error }) => { if (error) throw new Error(error.message); r
 /* ======================================================================
    Demo store
    ====================================================================== */
-const DEMO_KEY = "eden_creators_demo_v2";
+const DEMO_KEY = "eden_creators_demo_v3";
 const day = 86400000;
 function seed() {
   const now = Date.now();
@@ -105,11 +105,15 @@ function seed() {
   const people = [["u1", "Juana D.", "juanadc"], ["u2", "Paolo R.", "paolo.r"], ["u3", "Bea L.", "bealim"], ["u4", "Gab T.", "gabtan"], ["u5", "Miko R.", "mikoramos"], ["u6", "Trina G.", "trinag"]];
   const profiles = people.map(([id, display_name, handle]) => ({ id, email: handle + "@example.com", display_name, handle, tiktok: "@" + handle, instagram: "", facebook: "", youtube: "", threads: "", x: "", city: "Manila", created_at: iso(now - 9 * day) }));
   profiles.push({ id: "demo-user", email: "you@example.com", display_name: "You", handle: "", tiktok: "", instagram: "", facebook: "", youtube: "", threads: "", x: "", city: "", created_at: iso(now) });
-  const joins = [], submissions = [], engagement = [];
+  const joins = [], submissions = [], engagement = [], conversions = [], clickCounts = {};
   let n = 0;
   [["q1", ["u1", "u2", "u3", "u4", "u5", "u6"]], ["q2", ["u2", "u3", "u6"]], ["q3", ["u1", "u4", "u5"]], ["q5", ["u1", "u2"]], ["q6", ["u3", "u5", "u6", "u2"]], ["q7", ["u4", "u1"]], ["q8", ["u6", "u3"]], ["q9", ["u2"]]].forEach(([qid, users]) => {
     users.forEach((uid, i) => {
-      joins.push({ quest_id: qid, user_id: uid, referral_link: "", joined_at: iso(now - (8 - i) * day) });
+      const ref_code = (qid + uid).replace(/[^a-z0-9]/g, "").slice(0, 8);
+      joins.push({ quest_id: qid, user_id: uid, referral_link: "", ref_code, joined_at: iso(now - (8 - i) * day) });
+      const clicks = 40 + ((n + 3) * 37) % 260;
+      for (let c = 0; c < Math.round(clicks / 25); c++) conversions.push({ id: conversions.length + 1, ref_code, event: "signup", source: "postback", created_at: iso(now - c * 3600000) });
+      clickCounts[ref_code] = clicks;
       const count = 1 + (i % 3);
       for (let k = 0; k < count; k++) {
         n++;
@@ -125,7 +129,7 @@ function seed() {
       }
     });
   });
-  return { brands, quests, rewards, profiles, joins, submissions, engagement, admins: [{ email: "you@example.com" }], session: null, seq: 1000 };
+  return { brands, quests, rewards, profiles, joins, submissions, engagement, conversions, clickCounts, admins: [{ email: "you@example.com" }], session: null, seq: 1000 };
 }
 let store = null;
 function db() {
@@ -165,13 +169,21 @@ function demoLeaderboard(questId) {
       if (!t.checked_at || e.checked_at > t.checked_at) t.checked_at = e.checked_at;
     });
   });
-  const rows = [...by.values()].sort((a, b) => b.engagement - a.engagement);
+  d.joins.filter((j) => j.quest_id === questId).forEach((j) => {
+    const n = (d.conversions || []).filter((c) => c.ref_code === j.ref_code && c.event === "signup").length;
+    if (!n) return;
+    if (!by.has(j.user_id)) by.set(j.user_id, { user_id: j.user_id, videos: 0, engagement: 0, views: 0, checked_at: null });
+    by.get(j.user_id).signups = n;
+  });
+  const q = d.quests.find((x) => x.id === questId) || {};
+  const score = (r) => (q.rank_by === "signups" ? r.signups || 0 : r.engagement);
+  const rows = [...by.values()].sort((a, b) => score(b) - score(a));
   const total = rows.reduce((a, r) => a + r.engagement, 0);
   let rank = 0, prev = null;
   return rows.map((r, i) => {
-    if (r.engagement !== prev) { rank = i + 1; prev = r.engagement; }
+    if (score(r) !== prev) { rank = i + 1; prev = score(r); }
     const p = d.profiles.find((x) => x.id === r.user_id) || {};
-    return { quest_id: questId, creator: p.display_name || "Creator", handle: p.handle || null, videos: r.videos, engagement: r.engagement, views: r.views, checked_at: r.checked_at, rank, share: total ? r.engagement / total : 0, user_id: r.user_id };
+    return { quest_id: questId, creator: p.display_name || "Creator", handle: p.handle || null, videos: r.videos, engagement: r.engagement, views: r.views, checked_at: r.checked_at, rank, share: total ? r.engagement / total : 0, signups: r.signups || 0, user_id: r.user_id };
   });
 }
 
@@ -182,7 +194,7 @@ export function rewardsSummary(rewards) {
     const amt = Number(r.amount) || 0;
     if (r.type === "fixed_prize") cash += amt * ((r.rank_to || r.rank_from || 1) - (r.rank_from || 1) + 1);
     if (r.type === "pool_share") cash += amt;
-    if (r.type === "bounty" && r.quantity) cash += amt * r.quantity;
+    if ((r.type === "bounty" || r.type === "signup_bounty") && r.quantity) cash += amt * r.quantity;
     if (r.type === "physical") items.push(r.title);
   });
   return { cash, items };
@@ -194,7 +206,7 @@ export function payouts(rewards, board, approvedCountByUser) {
   (rewards || []).forEach((r) => {
     const amt = Number(r.amount) || 0;
     if (r.type === "fixed_prize" || r.type === "physical") {
-      board.filter((b) => b.engagement > 0 && b.rank >= (r.rank_from || 1) && b.rank <= (r.rank_to || r.rank_from || 1)).forEach((b) => {
+      board.filter((b) => (b.engagement > 0 || b.signups > 0) && b.rank >= (r.rank_from || 1) && b.rank <= (r.rank_to || r.rank_from || 1)).forEach((b) => {
         if (r.type === "fixed_prize") get(b).cash += amt; else get(b).items.push(r.title);
       });
     }
@@ -202,6 +214,10 @@ export function payouts(rewards, board, approvedCountByUser) {
     if (r.type === "bounty" && approvedCountByUser) {
       let left = r.quantity || Infinity;
       board.forEach((b) => { const n = Math.min(approvedCountByUser.get(b.user_id || b.creator) || 0, left); left -= n; get(b).cash += n * amt; });
+    }
+    if (r.type === "signup_bounty") {
+      let left = r.quantity || Infinity;
+      board.forEach((b) => { const n = Math.min(b.signups || 0, left); left -= n; if (n) get(b).cash += n * amt; });
     }
   });
   return out;
@@ -325,12 +341,32 @@ export async function joinQuest(questId, referral) {
   if (DEMO) {
     const d = db(), q = d.quests.find((x) => x.id === questId);
     if (!q || questStatus(q) === "ended") throw new Error("This campaign isn't open.");
-    if (!d.joins.some((j) => j.quest_id === questId && j.user_id === u.id)) d.joins.push({ quest_id: questId, user_id: u.id, referral_link: referral || "", joined_at: new Date().toISOString() });
+    if (!d.joins.some((j) => j.quest_id === questId && j.user_id === u.id)) d.joins.push({ quest_id: questId, user_id: u.id, referral_link: referral || "", ref_code: Math.random().toString(36).slice(2, 10), joined_at: new Date().toISOString() });
     save(); return;
   }
   const c = await client();
   const { error } = await c.from("quest_joins").insert({ quest_id: questId, referral_link: referral || null });
   if (error && !/duplicate key/.test(error.message)) throw new Error(error.message);
+}
+/* Creator links: <site>/r/<code> counts a click, then sends people to the product */
+export const linkFor = (code) => `${location.origin}/r/${code}`;
+export async function trackClick(code, visitor) {
+  if (DEMO) {
+    const d = db(), j = d.joins.find((x) => x.ref_code === code); if (!j) return null;
+    d.clickCounts[code] = (d.clickCounts[code] || 0) + 1; save();
+    const q = d.quests.find((x) => x.id === j.quest_id), b = d.brands.find((x) => x.id === q?.brand_id);
+    const url = q?.destination_url || b?.url; if (!url) return null;
+    return url + (url.includes("?") ? "&" : "?") + `ref=${code}&utm_source=edencreators&utm_medium=creator&utm_campaign=${q.slug}`;
+  }
+  const c = await client();
+  const { data, error } = await c.rpc("track_click", { p_code: code, p_visitor: visitor || "" });
+  if (error) throw error; return data;
+}
+export async function myLinkStats() {
+  const u = await getUser(); if (!u) return [];
+  if (DEMO) { const d = db(); return d.joins.filter((j) => j.user_id === u.id).map((j) => ({ quest_id: j.quest_id, ref_code: j.ref_code, clicks: d.clickCounts[j.ref_code] || 0, signups: d.conversions.filter((c) => c.ref_code === j.ref_code && c.event === "signup").length })); }
+  const c = await client();
+  return must(await c.rpc("my_link_stats"));
 }
 export async function mySubmissions() {
   const u = await getUser(); if (!u) return [];
@@ -346,7 +382,7 @@ export async function mySubmissions() {
 }
 export async function submitVideo(questId, f) {
   const u = await getUser(); if (!u) throw new Error("Sign in first.");
-  const row = { quest_id: questId, title: String(f.title || "").trim(), posted_on: f.posted_on };
+  const row = { quest_id: questId, title: String(f.title || "").trim(), posted_on: f.posted_on, ad_permission: !!f.ad_permission };
   PLATFORMS.forEach(([k]) => { const v = String(f[k] || "").trim(); row[k] = v ? (/^https?:\/\//i.test(v) ? v : "https://" + v) : null; });
   if (DEMO) {
     const d = db(), q = d.quests.find((x) => x.id === questId);
@@ -377,7 +413,7 @@ export const admin = {
   async saveQuest(q, rewards) {
     const row = { slug: q.slug, brand_id: q.brand_id, title: q.title, summary: q.summary || "", brief: q.brief || "", rules: q.rules || "", cover_url: q.cover_url || null,
       hashtags: q.hashtags || [], platforms: q.platforms || [], brief_url: q.brief_url || null, start_at: q.start_at, end_at: q.end_at, published: !!q.published,
-      max_videos_per_creator: Number(q.max_videos_per_creator) || 10 };
+      max_videos_per_creator: Number(q.max_videos_per_creator) || 10, destination_url: q.destination_url || null, rank_by: q.rank_by === "signups" ? "signups" : "engagement" };
     const rw = (rewards || []).map((r, i) => ({ type: r.type, title: r.title || "", description: r.description || "", amount: r.amount === "" || r.amount == null ? null : Number(r.amount),
       currency: r.currency || "PHP", rank_from: r.rank_from ? Number(r.rank_from) : null, rank_to: r.rank_to ? Number(r.rank_to) : null, quantity: r.quantity ? Number(r.quantity) : null, image_url: r.image_url || null, sort: i + 1 }));
     if (DEMO) {
@@ -451,6 +487,31 @@ export const admin = {
   async removeAdmin(email) {
     if (DEMO) { db().admins = db().admins.filter((a) => a.email !== email); save(); return; }
     const c = await client(); must(await c.from("admins").delete().eq("email", email));
+  },
+  async linkStats() {
+    if (DEMO) { const d = db(); return d.joins.map((j) => ({ quest_id: j.quest_id, user_id: j.user_id, ref_code: j.ref_code, clicks: d.clickCounts[j.ref_code] || 0, signups: d.conversions.filter((c) => c.ref_code === j.ref_code && c.event === "signup").length, purchases: d.conversions.filter((c) => c.ref_code === j.ref_code && c.event === "purchase").length })); }
+    const c = await client(); return must(await c.rpc("admin_link_stats"));
+  },
+  // rows: [{ ref_code, event, external_id, count }]
+  async addConversions(rows) {
+    const out = [];
+    rows.forEach((r) => { const n = Math.max(1, Math.min(10000, Number(r.count) || 1)); for (let i = 0; i < (r.external_id ? 1 : n); i++) out.push({ ref_code: r.ref_code, event: r.event || "signup", external_id: r.external_id || null, source: "import" }); });
+    if (DEMO) { const d = db(); out.forEach((r) => d.conversions.push({ id: d.seq++, created_at: new Date().toISOString(), ...r })); save(); return out.length; }
+    const c = await client();
+    const joins = must(await c.from("quest_joins").select("ref_code, quest:quests(brand_id)").in("ref_code", [...new Set(out.map((r) => r.ref_code))]));
+    const brandOf = new Map(joins.map((j) => [j.ref_code, j.quest?.brand_id]));
+    const rowsOk = out.filter((r) => brandOf.has(r.ref_code)).map((r) => ({ ...r, brand_id: brandOf.get(r.ref_code) }));
+    if (!rowsOk.length) throw new Error("None of those link codes exist.");
+    const { error } = await c.from("conversions").insert(rowsOk);
+    if (!error) return rowsOk.length;
+    if (error.code !== "23505") throw new Error(error.message);
+    let added = 0; // some were already counted: add the rest one by one, skipping duplicates
+    for (const r of rowsOk) { const { error: e } = await c.from("conversions").insert(r); if (!e) added++; else if (e.code !== "23505") throw new Error(e.message); }
+    return added;
+  },
+  async brandKeys() {
+    if (DEMO) return db().brands.map((b) => ({ brand_id: b.id, postback_key: "demo-key-" + b.slug }));
+    const c = await client(); return must(await c.from("brand_keys").select("*"));
   },
   leaderboard,
 };

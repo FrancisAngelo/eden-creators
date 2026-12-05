@@ -1,4 +1,4 @@
-import { getQuest, leaderboard, publicSubmissions, myJoins, joinQuest, submitVideo, mySubmissions, questStatus, rewardsSummary, payouts, PLATFORMS } from "./api.js";
+import { getQuest, leaderboard, publicSubmissions, myJoins, joinQuest, submitVideo, mySubmissions, questStatus, rewardsSummary, payouts, PLATFORMS, linkFor, myLinkStats } from "./api.js";
 import { TIMEZONE } from "./config.js";
 import { $, $$, esc, safeUrl, num, money, compact, fmtDate, fmtWhen, timeLeft, startsIn, brandDot, mountHeader, openSignIn, toast, REWARD_TYPES, rankLabel, rewardHeadline, coverFor } from "./ui.js";
 
@@ -12,7 +12,7 @@ async function main() {
   document.title = `${Q.title} · ${Q.brand?.name || "Eden"} campaign`;
   JOINED = USER ? (await myJoins()).some((j) => j.quest_id === Q.id) : false;
   render();
-  loadBoard(); loadVideos(); if (JOINED) loadMine();
+  loadBoard(); loadVideos(); if (JOINED) { loadMine(); loadLink(); }
 }
 
 function render() {
@@ -42,7 +42,7 @@ function render() {
     </div>
   </section>
   <nav class="q-nav" aria-label="Quest sections"><div class="wrap">
-    <a href="#rewards">Rewards</a><a href="#brief">Brief</a><a href="#rules">Rules</a><a href="#leaderboard">Leaderboard</a><a href="#videos">Creator videos</a>${JOINED ? '<a href="#submit">Submit</a>' : ""}
+    <a href="#rewards">Rewards</a><a href="#brief">Brief</a><a href="#rules">Rules</a><a href="#leaderboard">Leaderboard</a><a href="#videos">Creator videos</a>${JOINED ? '<a href="#mylink">Your link</a><a href="#submit">Submit</a>' : ""}
   </div></nav>
   <div class="q-body"><div class="wrap">
     <section class="q-sec" id="rewards"><h2>Rewards</h2>${rewardsHTML()}</section>
@@ -59,6 +59,7 @@ function render() {
     </section>
     <section class="q-sec" id="rules"><h2>Rules</h2>
       <ul class="rules">${(Q.rules || "").split("\n").map((s) => s.trim()).filter(Boolean).map((s) => `<li>${esc(s)}</li>`).join("") || "<li>Keep it real and post it on your own page.</li>"}
+        <li>Mark your post as a paid partnership or add #ad. It keeps you and your audience on the same page.</li>
         <li>Videos are reviewed by the team. Only approved videos count toward rewards.</li>
         <li>Bought views, engagement pods, or reposts for extra entries get you removed from the campaign.</li></ul>
     </section>
@@ -68,7 +69,7 @@ function render() {
       <p class="faint small" id="lb-foot" style="margin-top:10px">Numbers are checked regularly and verified by the team before rewards go out.</p>
     </section>
     <section class="q-sec" id="videos"><h2>Creator videos</h2><div class="vids" id="vids"><div class="empty">Loading…</div></div></section>
-    ${JOINED ? submitHTML(st) : ""}
+    ${JOINED ? linkHTML() + submitHTML(st) : ""}
   </div></div>`;
   const jb = $("#join-btn"); if (jb) jb.addEventListener("click", onJoin);
   const f = $("#submit-form"); if (f) f.addEventListener("submit", onSubmit);
@@ -82,7 +83,8 @@ function rewardsHTML() {
       fixed_prize: `For the creator${r.rank_to && r.rank_to !== r.rank_from ? "s" : ""} with the most engagement.`,
       pool_share: "Split across every approved creator by their share of total engagement.",
       bounty: `Paid for every approved video${r.quantity ? `, up to ${num(r.quantity)} videos in total` : ""}.`,
-      commission: "On eligible payments from people who join through your referral link.",
+      commission: "On eligible payments from people who sign up through your creator link.",
+      signup_bounty: `Paid for every sign-up through your creator link${r.quantity ? `, up to ${num(r.quantity)} sign-ups in total` : ""}.`,
       physical: "For the creator with the most engagement.",
     }[r.type];
     return `<article class="reward ${r.type === "physical" ? "physical" : ""}">
@@ -100,7 +102,8 @@ function cheerLine() {
   const bits = [];
   if (t.has("pool_share")) bits.push("the engagement pool pays every approved creator their share");
   if (t.has("bounty")) bits.push("every approved video earns a fixed amount");
-  if (t.has("commission")) bits.push("you earn commission from your referral link");
+  if (t.has("signup_bounty")) bits.push("every sign-up through your link earns a fixed amount");
+  if (t.has("commission")) bits.push("you earn commission from your creator link");
   return bits.length ? bits.join(", ").replace(/^./, (c) => c.toUpperCase()) + "." : "Keep posting: every approved video adds to your total.";
 }
 
@@ -110,14 +113,15 @@ async function loadBoard() {
     const counts = new Map(board.map((b) => [b.user_id || b.creator, b.videos]));
     const pays = payouts(Q.rewards, board, counts);
     const showEarn = [...pays.values()].some((p) => p.cash || p.items.length);
+    const bySignups = Q.rank_by === "signups", showSignups = bySignups || (Q.rewards || []).some((r) => r.type === "signup_bounty" || r.type === "commission") || board.some((b) => b.signups > 0);
     const top = board.slice(0, 20);
     $("#lb").innerHTML = top.length ? top.map((b) => {
       const p = pays.get(b.user_id || b.creator) || { cash: 0, items: [] };
       const earn = [p.cash ? money(p.cash) : "", ...p.items].filter(Boolean).join(" + ");
       return `<li><span class="rk">${b.rank}</span>
         <span class="who">${esc(b.creator)}<small>${num(b.videos)} video${b.videos === 1 ? "" : "s"}${b.handle ? " · @" + esc(b.handle) : ""}</small></span>
-        <span class="num extra">${compact(b.views)}<small>views</small></span>
-        <span class="num">${num(b.engagement)}<small>${showEarn && earn ? `<span class="earn">est. ${esc(earn)}</span>` : "engagement"}</small></span></li>`;
+        <span class="num extra">${showSignups && !bySignups ? `${num(b.signups || 0)}<small>sign-ups</small>` : `${compact(b.views)}<small>views</small>`}</span>
+        <span class="num">${bySignups ? num(b.signups || 0) : num(b.engagement)}<small>${showEarn && earn ? `<span class="earn">est. ${esc(earn)}</span>` : bySignups ? "sign-ups" : "engagement"}</small></span></li>`;
     }).join("") : `<li class="lb-empty">${questStatus(Q) === "soon" ? "The leaderboard opens when the campaign starts." : "No approved videos yet. Be the first on the board."}</li>`;
     const last = board.reduce((a, b) => (b.checked_at && b.checked_at > a ? b.checked_at : a), "");
     if (last) $("#lb-foot").textContent = `Last checked ${fmtWhen(last)}. Numbers are verified by the team before rewards go out.`;
@@ -147,23 +151,39 @@ function submitHTML(st) {
         <div class="field"><label for="f-date">Date posted</label><input id="f-date" type="date" min="${d0}" max="${d1}" value="${d1}" required></div>
       </div>
       ${plats.map((k) => { const l = (PLATFORMS.find(([x]) => x === k) || [k, k])[1]; return `<div class="field"><label for="f-${k}">${l} link</label><input id="f-${k}" data-plat="${k}" inputmode="url" placeholder="Paste your ${l} post link"></div>`; }).join("")}
-      <p class="hint faint small" style="margin:-4px 0 16px">Add at least one link. Keep the post public until the campaign ends.</p>
+      <p class="hint faint small" style="margin:-4px 0 12px">Add at least one link. Keep the post public until the campaign ends.</p>
+      <label class="check-line"><input type="checkbox" id="f-ad"> ${esc(Q.brand?.name || "The brand")} can run this video as a partnership ad (TikTok Spark Ads, Meta partnership ads). You stay credited as the creator.</label>
       <button class="btn" type="submit">Submit video</button>
       <p class="msg" id="submit-msg" role="status"></p>
     </form>`}
     <div style="margin-top:28px"><h3>Your videos for this campaign</h3><div class="mine" id="mine-list" style="margin-top:12px"></div></div>
   </section>`;
 }
+function linkHTML() {
+  return `<section class="q-sec" id="mylink"><h2>Your creator link</h2>
+    <p class="intro">Put this link in your bio or caption. We count everyone who opens it and signs up, so you get credit for the people your video brings in.</p>
+    <div class="linkbox"><input id="my-link" readonly value="Loading…" aria-label="Your creator link"><button class="btn btn-sm" type="button" id="copy-link">Copy link</button></div>
+    <div class="link-stats"><span><b id="ls-clicks">–</b> link opens</span><span><b id="ls-signups">–</b> sign-ups</span></div>
+  </section>`;
+}
+async function loadLink() {
+  try {
+    const st = (await myLinkStats()).find((x) => x.quest_id === Q.id); if (!st) return;
+    const url = linkFor(st.ref_code), inp = $("#my-link"); if (!inp) return;
+    inp.value = url; $("#ls-clicks").textContent = num(st.clicks); $("#ls-signups").textContent = num(st.signups);
+    $("#copy-link").onclick = async () => { try { await navigator.clipboard.writeText(url); toast("Link copied"); } catch (e) { inp.select(); document.execCommand("copy"); toast("Link copied"); } };
+  } catch (e) { console.error(e); }
+}
 async function onJoin() {
   const b = $("#join-btn"); b.disabled = true; b.textContent = "Joining…";
-  try { await joinQuest(Q.id); toast("You joined the campaign"); JOINED = true; Q.stats.creators++; render(); loadBoard(); loadVideos(); loadMine(); location.hash = "#submit"; }
+  try { await joinQuest(Q.id); toast("You joined the campaign"); JOINED = true; Q.stats.creators++; render(); loadBoard(); loadVideos(); loadMine(); loadLink(); location.hash = "#mylink"; }
   catch (e) { b.disabled = false; b.textContent = "Join this campaign"; toast(e.message); }
 }
 async function onSubmit(e) {
   e.preventDefault();
   const msg = $("#submit-msg"), btn = $("#submit-form button[type=submit]");
   $$("#submit-form .invalid").forEach((x) => x.classList.remove("invalid"));
-  const f = { title: $("#f-title").value, posted_on: $("#f-date").value };
+  const f = { title: $("#f-title").value, posted_on: $("#f-date").value, ad_permission: $("#f-ad")?.checked };
   let links = 0, bad = null;
   $$("#submit-form [data-plat]").forEach((i) => {
     const v = i.value.trim(); f[i.dataset.plat] = v; if (!v) return; links++;

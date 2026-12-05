@@ -57,3 +57,5 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 .saved { font-size: 0.78rem; color: var(--good); min-height: 1em; display: block; }
 .saved.err { color: var(--bad); }
 .ed-grid > .card + .card { margin-top: 0; }
+pre.code { margin: 6px 0 12px; padding: 14px 16px; border-radius: 12px; background: #121212; border: 1px solid var(--line); color: var(--ink-2); font: 0.8rem/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-all; }
+code { font: 0.85em ui-monospace, SFMono-Regular, Menlo, monospace; }

@@ -3,9 +3,23 @@ import { TIMEZONE } from "./config.js";
 import { $, $$, esc, safeUrl, num, money, compact, fmtDate, fmtWhen, mountHeader, toast, REWARD_TYPES, rankLabel, rewardHeadline } from "./ui.js";
 
 const METRICS = ["views", "likes", "comments", "shares", "saves"];
+// Numbers that don't look like real engagement (bought likes, pods, bots)
+function oddEng(list) {
+  const out = new Set();
+  (list || []).forEach((e) => {
+    const v = Number(e.views) || 0, l = Number(e.likes) || 0, c = Number(e.comments) || 0, sh = Number(e.shares) || 0;
+    if (v >= 500 && l / v > 0.35) out.add("Likes unusually high for the views");
+    if (v >= 500 && c / v > 0.08) out.add("Comments unusually high for the views");
+    if (v >= 500 && sh / v > 0.2) out.add("Shares unusually high for the views");
+    if (v >= 5000 && l === 0) out.add("Many views but no likes");
+  });
+  return [...out];
+}
 const engTotal = (list) => (list || []).reduce((a, e) => a + METRICS.reduce((x, k) => x + (Number(e[k]) || 0), 0), 0);
-const TABS = [["overview", "Overview"], ["review", "Review videos"], ["quests", "Quests"], ["engagement", "Engagement"], ["payouts", "Payouts"], ["brands", "Brands"], ["creators", "Creators"], ["team", "Team"]];
-let S = { tab: "overview", brands: [], quests: [], subs: [], creators: [], joins: [], editQuest: null, review: { quest: "", status: "pending", q: "" }, engQuest: "", payQuest: "" };
+const TABS = [["overview", "Overview"], ["review", "Review videos"], ["quests", "Campaigns"], ["engagement", "Engagement"], ["signups", "Sign-ups"], ["payouts", "Payouts"], ["brands", "Brands"], ["creators", "Creators"], ["team", "Team"]];
+let S = { tab: "overview", brands: [], quests: [], subs: [], creators: [], joins: [], links: [], editQuest: null, review: { quest: "", status: "pending", q: "", ads: false }, engQuest: "", payQuest: "", sigQuest: "" };
+const linkRow = (questId, userId) => S.links.find((l) => l.quest_id === questId && l.user_id === userId) || { clicks: 0, signups: 0, purchases: 0, ref_code: "" };
+const questSignups = (questId) => S.links.filter((l) => l.quest_id === questId).reduce((a, l) => a + Number(l.signups || 0), 0);
 
 async function main() {
   const user = await mountHeader();
@@ -36,14 +50,14 @@ function loginForm() {
   };
 }
 async function load() {
-  [S.brands, S.quests, S.subs, S.creators, S.joins] = await Promise.all([admin.brands(), admin.quests(), admin.submissions(), admin.creators(), admin.joins()]);
+  [S.brands, S.quests, S.subs, S.creators, S.joins, S.links] = await Promise.all([admin.brands(), admin.quests(), admin.submissions(), admin.creators(), admin.joins(), admin.linkStats().catch(() => [])]);
   $("#pending-count").textContent = S.subs.filter((s) => s.status === "pending").length || "";
 }
 function show(tab) {
   S.tab = TABS.some(([k]) => k === tab) ? tab : "overview";
   $$(".a-tabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === S.tab));
   try { history.replaceState(null, "", "#" + S.tab); } catch (e) {}
-  ({ overview, review, quests, engagement, payoutsTab, brands, creators, team })[S.tab === "payouts" ? "payoutsTab" : S.tab]();
+  ({ overview, review, quests, engagement, signups, payoutsTab, brands, creators, team })[S.tab === "payouts" ? "payoutsTab" : S.tab]();
 }
 const questName = (id) => (S.quests.find((q) => q.id === id) || {}).title || "Unknown campaign";
 const qOptions = (sel, all) => (all ? `<option value="">All campaigns</option>` : "") + S.quests.map((q) => `<option value="${esc(q.id)}" ${q.id === sel ? "selected" : ""}>${esc(q.brand?.name || "")}: ${esc(q.title)}${q.published ? "" : " (draft)"}</option>`).join("");
@@ -65,10 +79,11 @@ function overview() {
     <div class="tile"><div class="l">Waiting for review</div><div class="v">${num(S.subs.filter((s) => s.status === "pending").length)}</div><div class="s">Open Review videos</div></div>
     <div class="tile"><div class="l">Approved videos</div><div class="v">${num(approved.length)}</div><div class="s">${num(S.subs.length)} submitted in total</div></div>
     <div class="tile"><div class="l">Total engagement</div><div class="v">${compact(approved.reduce((a, s) => a + engTotal(s.engagement), 0))}</div><div class="s">Latest numbers, approved videos</div></div>
+    <div class="tile"><div class="l">Sign-ups from creator links</div><div class="v">${num(S.links.reduce((a, l) => a + Number(l.signups || 0), 0))}</div><div class="s">${num(S.links.reduce((a, l) => a + Number(l.clicks || 0), 0))} link opens</div></div>
     <div class="tile"><div class="l">Cash in live campaigns</div><div class="v">${money(cash)}</div><div class="s">Prizes, pools, and bounty caps</div></div>
   </div>
-  <section class="card"><h2>Campaigns</h2><p class="hint">Engagement is the sum of the latest views, likes, comments, shares, and saves on approved videos.</p>
-    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Campaign</th><th>Status</th><th>Dates</th><th class="r">Joined</th><th class="r">Videos</th><th class="r">To review</th><th class="r">Engagement</th><th class="r">Cost per 1K engagement</th></tr></thead><tbody>
+  <section class="card"><h2>Campaigns</h2><p class="hint">Engagement is the sum of the latest views, likes, comments, shares, and saves on approved videos. Cost per sign-up uses the campaign's full cash budget.</p>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Campaign</th><th>Status</th><th>Dates</th><th class="r">Joined</th><th class="r">Videos</th><th class="r">To review</th><th class="r">Engagement</th><th class="r">Sign-ups</th><th class="r">Cost per sign-up</th></tr></thead><tbody>
     ${S.quests.map((q) => {
       const subs = S.subs.filter((s) => s.quest_id === q.id), ok = subs.filter((s) => s.status === "approved" || s.status === "featured");
       const eng = ok.reduce((a, s) => a + engTotal(s.engagement), 0), c = rewardsSummary(q.rewards).cash;
@@ -78,8 +93,8 @@ function overview() {
         <td class="small">${esc(fmtDate(q.start_at))} to ${esc(fmtDate(q.end_at))}</td>
         <td class="r">${num(S.joins.filter((j) => j.quest_id === q.id).length)}</td><td class="r">${num(subs.length)}</td>
         <td class="r">${num(subs.filter((s) => s.status === "pending").length)}</td><td class="r">${num(eng)}</td>
-        <td class="r">${eng && c ? money(c / (eng / 1000)) : "–"}</td></tr>`;
-    }).join("") || '<tr><td colspan="8" class="faint">No campaigns yet. Create one in the Campaigns tab.</td></tr>'}
+        <td class="r">${num(questSignups(q.id))}</td><td class="r">${questSignups(q.id) && c ? money(c / questSignups(q.id)) : "–"}</td></tr>`;
+    }).join("") || '<tr><td colspan="9" class="faint">No campaigns yet. Create one in the Campaigns tab.</td></tr>'}
     </tbody></table></div></section>`;
 }
 
@@ -93,6 +108,7 @@ function flags(s) {
     if (late > 2 * 86400000) out.push(`Sent ${Math.floor(late / 86400000) + 1} days after posting`);
   }
   if (q && q.platforms?.length && !PLATFORMS.some(([k]) => s[k] && q.platforms.includes(k))) out.push("Not on a campaign platform");
+  out.push(...oddEng(s.engagement));
   return out;
 }
 function review() {
@@ -101,25 +117,28 @@ function review() {
   S.subs.filter((s) => !f.quest || s.quest_id === f.quest).forEach((s) => counts[s.status]++);
   const q = f.q.toLowerCase();
   const rows = S.subs.filter((s) => (!f.quest || s.quest_id === f.quest) && (!f.status || s.status === f.status))
+    .filter((s) => !f.ads || s.ad_permission)
     .filter((s) => !q || [s.title, s.profile?.display_name, s.profile?.email, s.profile?.handle].join(" ").toLowerCase().includes(q))
     .sort((a, b) => (f.status === "pending" ? (a.created_at > b.created_at ? 1 : -1) : (a.created_at > b.created_at ? -1 : 1)));
-  $("#panel").innerHTML = `<section class="card"><h2>Review videos</h2><p class="hint">Approved and Featured videos show on the campaign page and count toward rewards. Featured videos are pinned first.</p>
+  $("#panel").innerHTML = `<section class="card"><h2>Review videos</h2><p class="hint">Approved and Featured videos show on the campaign page and count toward rewards. Featured videos are pinned first. Reject low-effort videos and anything with flagged engagement until you've checked the post yourself.</p>
     <div class="toolbar">
       <select id="rv-quest">${qOptions(f.quest, true)}</select>
       <select id="rv-status">${[["pending", "To review"], ["approved", "Approved"], ["featured", "Featured"], ["rejected", "Rejected"], ["", "All"]].map(([v, l]) => `<option value="${v}" ${v === f.status ? "selected" : ""}>${l}${v ? ` (${counts[v]})` : ""}</option>`).join("")}</select>
       <input class="grow" id="rv-q" type="search" placeholder="Search creator, email, or title" value="${esc(f.q)}">
+      <label class="switch small"><input type="checkbox" id="rv-ads" ${f.ads ? "checked" : ""}> Ad-ready only</label>
     </div>
     <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Sent</th><th>Creator</th><th>Video</th><th>Campaign</th><th>Decision</th><th>Note to creator</th></tr></thead><tbody>
     ${rows.map((s) => `<tr data-id="${esc(s.id)}">
       <td class="small faint">${esc(fmtWhen(s.created_at))}</td>
       <td><b>${esc(s.profile?.display_name || "Creator")}</b><div class="faint small">${esc(s.profile?.email || "")}</div>${s.profile?.tiktok ? `<div class="faint small">TikTok ${esc(s.profile.tiktok)}</div>` : ""}</td>
-      <td><b>${esc(s.title)}</b><div class="faint small">Posted ${esc(s.posted_on)}</div><div class="links">${linksHTML(s)}</div>${flags(s).map((x) => `<span class="flag">${esc(x)}</span>`).join("")}</td>
+      <td><b>${esc(s.title)}</b><div class="faint small">Posted ${esc(s.posted_on)}</div><div class="links">${linksHTML(s)}</div>${s.ad_permission ? '<span class="pill approved" style="margin:6px 6px 0 0">OK to run as ad</span>' : ""}${flags(s).map((x) => `<span class="flag">${esc(x)}</span>`).join("")}</td>
       <td class="small">${esc(questName(s.quest_id))}</td>
       <td><div class="seg-a">${[["approved", "Approve"], ["featured", "Feature"], ["rejected", "Reject"], ["pending", "Undo"]].map(([v, l]) => `<button type="button" data-s="${v}" aria-pressed="${s.status === v}">${l}</button>`).join("")}</div><span class="saved"></span></td>
       <td><input class="note" value="${esc(s.admin_note || "")}" placeholder="Shown if rejected"></td></tr>`).join("") || `<tr><td colspan="6" class="faint" style="padding:24px">${f.status === "pending" ? "All caught up. Nothing waiting for review." : "No videos match."}</td></tr>`}
     </tbody></table></div></section>`;
   $("#rv-quest").onchange = (e) => { f.quest = e.target.value; review(); };
   $("#rv-status").onchange = (e) => { f.status = e.target.value; review(); };
+  $("#rv-ads").onchange = (e) => { f.ads = e.target.checked; review(); };
   $("#rv-q").oninput = (e) => { f.q = e.target.value; clearTimeout(review.t); review.t = setTimeout(() => { review(); const i = $("#rv-q"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); };
   $$("#panel tr[data-id]").forEach((tr) => {
     const s = S.subs.find((x) => x.id === tr.dataset.id), msg = $(".saved", tr);
@@ -163,8 +182,8 @@ function rewardRow(r, i) {
       <span><button class="btn btn-ghost btn-sm" type="button" data-up>Move up</button> <button class="btn btn-ghost btn-sm danger" type="button" data-del>Remove</button></span></div>
     <div class="row3">
       ${f("title", t === "physical" ? "Product name" : "Label", "text", t === "physical" ? "iPhone 16, JBL Flip 6…" : "Top creator")}
-      ${f("amount", { fixed_prize: "Prize (₱)", pool_share: "Pool size (₱)", bounty: "Per video (₱)", commission: "Commission (%)", physical: "Estimated value (₱)" }[t], "number")}
-      ${t === "fixed_prize" || t === "physical" ? f("rank_from", "From rank", "number", "1") : t === "bounty" ? f("quantity", "Max videos paid", "number", "Leave empty for no cap") : "<div></div>"}
+      ${f("amount", { fixed_prize: "Prize (₱)", pool_share: "Pool size (₱)", bounty: "Per video (₱)", commission: "Commission (%)", physical: "Estimated value (₱)", signup_bounty: "Per sign-up (₱)" }[t], "number")}
+      ${t === "fixed_prize" || t === "physical" ? f("rank_from", "From rank", "number", "1") : t === "bounty" ? f("quantity", "Max videos paid", "number", "Leave empty for no cap") : t === "signup_bounty" ? f("quantity", "Max sign-ups paid", "number", "Leave empty for no cap") : "<div></div>"}
       ${t === "fixed_prize" || t === "physical" ? f("rank_to", "To rank", "number", "Same as From") : ""}
     </div>
     ${t === "physical" ? f("image_url", "Product photo link (optional)", "url", "https://…") : ""}
@@ -182,7 +201,7 @@ function editorHTML(q) {
     <div class="field"><label for="q-title">Title</label><input id="q-title" name="title" required maxlength="90" value="${esc(q.title)}" placeholder="Show Onnit running your day"></div>
     <div class="field"><label for="q-slug">Link name</label><input id="q-slug" name="slug" required pattern="[a-z0-9\\-]{2,60}" value="${esc(q.slug)}"><span class="hint">Used in the page link: quest.html?q=<b id="slug-preview">${esc(q.slug || "…")}</b></span></div>
     <div class="field"><label for="q-sum">One-line summary</label><input id="q-sum" name="summary" maxlength="200" value="${esc(q.summary)}"></div>
-    <div class="field"><label for="q-brief">What to make (brief)</label><textarea id="q-brief" name="brief" rows="5">${esc(q.brief)}</textarea></div>
+    <div class="field"><label for="q-brief">What to make (brief)</label><textarea id="q-brief" name="brief" rows="5">${esc(q.brief)}</textarea><span class="hint">Works best when the idea can be shown on camera in 30 seconds and fits a creator's own life, not a product demo.</span></div>
     <div class="field"><label for="q-rules">Rules (one per line)</label><textarea id="q-rules" name="rules" rows="4">${esc(q.rules)}</textarea></div>
     <div class="row2">
       <div class="field"><label for="q-start">Starts (Manila time)</label><input id="q-start" name="start_at" type="datetime-local" required value="${toLocal(q.start_at)}"></div>
@@ -191,6 +210,10 @@ function editorHTML(q) {
     <div class="row2">
       <div class="field"><label for="q-tags">Hashtags</label><input id="q-tags" name="hashtags" value="${esc((q.hashtags || []).join(" "))}" placeholder="#OnnitCreator #OnnitPH"></div>
       <div class="field"><label for="q-brief-url">Full brief link (optional)</label><input id="q-brief-url" name="brief_url" type="url" value="${esc(q.brief_url || "")}" placeholder="Canva or Google Docs link"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label for="q-dest">Where creator links go</label><input id="q-dest" name="destination_url" type="url" value="${esc(q.destination_url || "")}" placeholder="Sign-up page, e.g. https://onnit.ai/signup"><span class="hint">Leave empty to use the brand's website. Each creator gets their own link that counts opens and sign-ups.</span></div>
+      <div class="field"><label for="q-rank">Leaderboard ranks by</label><select id="q-rank" name="rank_by"><option value="engagement" ${q.rank_by !== "signups" ? "selected" : ""}>Engagement</option><option value="signups" ${q.rank_by === "signups" ? "selected" : ""}>Sign-ups through creator links</option></select><span class="hint">Ranked prizes go to the top of whichever you pick.</span></div>
     </div>
     <div class="field"><label for="q-cover">Cover image link (optional)</label><input id="q-cover" name="cover_url" type="url" value="${esc(q.cover_url || "")}" placeholder="Square image works best"><span class="hint">Leave empty to use the product's Eden thumbnail.</span></div>
     <div class="field"><label>Platforms</label><div class="checks">${PLATFORMS.map(([k, l]) => `<label><input type="checkbox" name="platforms" value="${k}" ${(q.platforms || []).includes(k) ? "checked" : ""}> ${l}</label>`).join("")}</div></div>
@@ -229,7 +252,7 @@ function bindEditor() {
     const msg = $("#q-msg"), fd = new FormData(form);
     const data = { id: q.id, brand_id: fd.get("brand_id"), title: fd.get("title").trim(), slug: fd.get("slug").trim(), summary: fd.get("summary"), brief: fd.get("brief"), rules: fd.get("rules"),
       start_at: fromLocal(fd.get("start_at")), end_at: fromLocal(fd.get("end_at")), hashtags: String(fd.get("hashtags") || "").split(/[\s,]+/).filter(Boolean).map((h) => (h.startsWith("#") ? h : "#" + h)),
-      brief_url: fd.get("brief_url"), cover_url: fd.get("cover_url"), platforms: fd.getAll("platforms"), published: fd.get("published") === "on", max_videos_per_creator: fd.get("max_videos_per_creator") };
+      brief_url: fd.get("brief_url"), cover_url: fd.get("cover_url"), destination_url: fd.get("destination_url"), rank_by: fd.get("rank_by"), platforms: fd.getAll("platforms"), published: fd.get("published") === "on", max_videos_per_creator: fd.get("max_videos_per_creator") };
     const rewards = collectRewards();
     const err = !data.title ? "Add a title." : !/^[a-z0-9-]{2,60}$/.test(data.slug) ? "The link name can only use lowercase letters, numbers, and dashes." : !data.start_at || !data.end_at || data.end_at <= data.start_at ? "The end must be after the start." : !data.platforms.length ? "Pick at least one platform." :
       S.quests.some((x) => x.slug === data.slug && x.id !== q.id) ? "Another campaign already uses that link name." :
@@ -238,7 +261,7 @@ function bindEditor() {
     const btn = $("button[type=submit]", form); btn.disabled = true; msg.className = "msg"; msg.textContent = "Saving…";
     try {
       const id = await admin.saveQuest(data, rewards);
-      await load(); S.editQuest = JSON.parse(JSON.stringify(S.quests.find((x) => x.id === id))); quests(); toast("Quest saved");
+      await load(); S.editQuest = JSON.parse(JSON.stringify(S.quests.find((x) => x.id === id))); quests(); toast("Campaign saved");
     } catch (ex) { msg.className = "msg err"; msg.textContent = "Couldn't save: " + ex.message; btn.disabled = false; }
   };
 }
@@ -252,7 +275,7 @@ function engagement() {
     <div class="toolbar"><select id="eng-q">${qOptions(S.engQuest)}</select><span class="faint small">${num(subs.length)} approved videos, ${num(rows.length)} links</span></div>
     <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Video</th><th>Platform</th>${METRICS.map((m) => `<th class="r">${m[0].toUpperCase() + m.slice(1)}</th>`).join("")}<th>Last checked</th></tr></thead><tbody>
     ${rows.map((r, i) => `<tr data-i="${i}"><td><b>${esc(r.s.title)}</b><div class="faint small">${esc(r.s.profile?.display_name || "")}</div></td><td><a href="${esc(r.s[r.k])}" target="_blank" rel="noopener"><b>${r.l}</b></a></td>
-      ${METRICS.map((m) => `<td class="r"><input class="n" data-m="${m}" inputmode="numeric" value="${r.e[m] ?? ""}" data-was="${r.e[m] ?? ""}"></td>`).join("")}<td class="small faint">${r.e.checked_at ? esc(fmtWhen(r.e.checked_at)) : "Never"}</td></tr>`).join("") || '<tr><td colspan="8" class="faint" style="padding:24px">No approved videos in this campaign yet.</td></tr>'}
+      ${METRICS.map((m) => `<td class="r"><input class="n" data-m="${m}" inputmode="numeric" value="${r.e[m] ?? ""}" data-was="${r.e[m] ?? ""}"></td>`).join("")}<td class="small faint">${r.e.checked_at ? esc(fmtWhen(r.e.checked_at)) : "Never"}${oddEng([r.e]).map((x) => `<span class="flag">${esc(x)}</span>`).join("")}</td></tr>`).join("") || '<tr><td colspan="8" class="faint" style="padding:24px">No approved videos in this campaign yet.</td></tr>'}
     </tbody></table></div>
     ${rows.length ? '<div style="display:flex;gap:12px;align-items:center;margin-top:14px"><button class="btn" id="eng-save" type="button">Save changed numbers</button><span class="msg" id="eng-msg"></span></div>' : ""}
   </section>
@@ -296,6 +319,53 @@ function engagement() {
   };
 }
 
+/* ---------------- Sign-ups ---------------- */
+async function signups() {
+  if (!S.sigQuest) S.sigQuest = (S.quests.find((q) => q.published && questStatus(q) === "live") || S.quests[0] || {}).id || "";
+  const q = S.quests.find((x) => x.id === S.sigQuest);
+  const rows = S.links.filter((l) => l.quest_id === S.sigQuest).map((l) => {
+    const p = S.creators.find((c) => c.id === l.user_id) || {}, subs = S.subs.filter((s) => s.quest_id === l.quest_id && s.user_id === l.user_id && (s.status === "approved" || s.status === "featured"));
+    return { l, p, videos: subs.length, eng: subs.reduce((a, s) => a + engTotal(s.engagement), 0) };
+  }).sort((a, b) => b.l.signups - a.l.signups || b.l.clicks - a.l.clicks);
+  const tot = rows.reduce((a, r) => ({ clicks: a.clicks + Number(r.l.clicks), signups: a.signups + Number(r.l.signups) }), { clicks: 0, signups: 0 });
+  const keys = await admin.brandKeys().catch(() => []);
+  const brand = q ? S.brands.find((b) => b.id === q.brand_id) : null, key = brand ? (keys.find((k) => k.brand_id === brand.id) || {}).postback_key : "";
+  const { SUPABASE_URL, SUPABASE_ANON_KEY } = await import("./config.js");
+  $("#panel").innerHTML = `<section class="card"><h2>Sign-ups</h2><p class="hint">Every creator gets their own link when they join. Opens are counted once per visitor per day. Sign-ups come from the product (automatically, or pasted below).</p>
+    <div class="toolbar"><select id="sg-q">${qOptions(S.sigQuest)}</select><span class="grow"></span><button class="btn btn-ghost btn-sm" id="sg-csv" type="button">Download CSV</button></div>
+    ${q ? `<div class="tiles"><div class="tile"><div class="l">Link opens</div><div class="v">${num(tot.clicks)}</div></div><div class="tile"><div class="l">Sign-ups</div><div class="v">${num(tot.signups)}</div><div class="s">${tot.clicks ? ((tot.signups / tot.clicks) * 100).toFixed(1) + "% of opens" : "No opens yet"}</div></div>
+      <div class="tile"><div class="l">Cost per sign-up</div><div class="v">${tot.signups && rewardsSummary(q.rewards).cash ? money(rewardsSummary(q.rewards).cash / tot.signups) : "–"}</div><div class="s">Full cash budget ÷ sign-ups</div></div></div>` : ""}
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Creator</th><th>Link code</th><th class="r">Opens</th><th class="r">Sign-ups</th><th class="r">Rate</th><th class="r">Purchases</th><th class="r">Approved videos</th><th class="r">Engagement</th></tr></thead><tbody>
+    ${rows.map((r) => `<tr><td><b>${esc(r.p.display_name || "Creator")}</b><div class="faint small">${esc(r.p.email || "")}</div></td><td class="small"><code>${esc(r.l.ref_code)}</code></td><td class="r">${num(r.l.clicks)}</td><td class="r"><b>${num(r.l.signups)}</b></td><td class="r">${Number(r.l.clicks) ? ((r.l.signups / r.l.clicks) * 100).toFixed(1) + "%" : "–"}</td><td class="r">${num(r.l.purchases || 0)}</td><td class="r">${num(r.videos)}</td><td class="r">${num(r.eng)}</td></tr>`).join("") || '<tr><td colspan="8" class="faint" style="padding:24px">No creators have joined this campaign yet.</td></tr>'}
+    </tbody></table></div></section>
+  <section class="card"><h2>Add sign-ups from a sheet</h2><p class="hint">For products that can't report sign-ups automatically yet. One line each: link code, then either the user's ID (counted once, duplicates skipped) or a number of sign-ups. Add "purchase" at the end for purchases.</p>
+    <textarea id="sg-paste" class="input" rows="5" placeholder="${esc(rows[0]?.l.ref_code || "a1b2c3d4")}, user_8812&#10;${esc(rows[1]?.l.ref_code || "e5f6a7b8")}, 12"></textarea>
+    <div style="display:flex;gap:12px;align-items:center;margin-top:10px"><button class="btn btn-ghost" id="sg-import" type="button">Add sign-ups</button><span class="msg" id="sg-msg"></span></div></section>
+  ${brand ? `<section class="card"><h2>Connect ${esc(brand.name)}</h2>
+    <p class="hint">Creator links send people to the product with <code>?ref=CODE</code> in the address. Save that code when someone signs up, then have the product's server report it once. Keep the key private: it's only for the product's server, never its website code.</p>
+    <div class="field"><label>Secret key for ${esc(brand.name)}</label><input class="input" readonly value="${esc(key || "Run supabase/tracking.sql to create keys")}"></div>
+    <pre class="code">POST ${esc(SUPABASE_URL || "https://YOUR-PROJECT.supabase.co")}/rest/v1/rpc/record_conversion
+apikey: ${esc(SUPABASE_ANON_KEY || "PUBLISHABLE_KEY")}
+Content-Type: application/json
+
+{ "p_key": "${esc(key || "SECRET_KEY")}", "p_ref": "CODE_FROM_URL", "p_event": "signup", "p_external_id": "THE_USER_ID" }</pre>
+    <p class="hint">Use <code>"p_event": "purchase"</code> and <code>"p_amount"</code> for paid upgrades. The same user ID is only counted once per brand.</p></section>` : ""}`;
+  $("#sg-q").onchange = (e) => { S.sigQuest = e.target.value; signups(); };
+  $("#sg-csv").onclick = () => csv([["Creator", "Email", "Link code", "Opens", "Sign-ups", "Purchases", "Approved videos", "Engagement"], ...rows.map((r) => [r.p.display_name, r.p.email, r.l.ref_code, r.l.clicks, r.l.signups, r.l.purchases || 0, r.videos, r.eng])], `signups-${q?.slug || "campaign"}.csv`);
+  $("#sg-import").onclick = async () => {
+    const msg = $("#sg-msg"), known = new Set(S.links.map((l) => l.ref_code)), out = [], missed = [];
+    $("#sg-paste").value.split("\n").map((l) => l.trim()).filter(Boolean).forEach((line) => {
+      const [code, second = "", third = ""] = line.split(/\t|,/).map((x) => x.trim());
+      const c = code.toLowerCase(); if (!known.has(c)) { missed.push(code); return; }
+      const event = /purchase/i.test(third) || /purchase/i.test(second) ? "purchase" : "signup";
+      out.push(/^\d+$/.test(second) ? { ref_code: c, event, count: Number(second) } : { ref_code: c, event, external_id: /purchase/i.test(second) ? "" : second });
+    });
+    if (!out.length) { msg.className = "msg err"; msg.textContent = missed.length ? "None of those link codes exist." : "Paste at least one line."; return; }
+    try { const n = await admin.addConversions(out); await load(); signups(); toast(`Added ${n}${missed.length ? `, ${missed.length} codes not found` : ""}`); }
+    catch (e) { msg.className = "msg err"; msg.textContent = "Couldn't add: " + e.message; }
+  };
+}
+
 /* ---------------- Payouts ---------------- */
 function boardFor(questId) {
   const subs = S.subs.filter((s) => s.quest_id === questId && (s.status === "approved" || s.status === "featured"));
@@ -303,7 +373,13 @@ function boardFor(questId) {
   subs.forEach((s) => { const k = s.user_id; if (!by.has(k)) by.set(k, { user_id: k, profile: s.profile || {}, videos: 0, engagement: 0, views: 0 }); const t = by.get(k); t.videos++; t.engagement += engTotal(s.engagement); t.views += (s.engagement || []).reduce((a, e) => a + (Number(e.views) || 0), 0); });
   const rows = [...by.values()].sort((a, b) => b.engagement - a.engagement), total = rows.reduce((a, r) => a + r.engagement, 0);
   let rank = 0, prev = null;
-  return rows.map((r, i) => { if (r.engagement !== prev) { rank = i + 1; prev = r.engagement; } return { ...r, rank, share: total ? r.engagement / total : 0 }; });
+  S.links.filter((l) => l.quest_id === questId && Number(l.signups) > 0).forEach((l) => {
+    if (!by.has(l.user_id)) by.set(l.user_id, { user_id: l.user_id, profile: S.creators.find((p) => p.id === l.user_id) || {}, videos: 0, engagement: 0, views: 0 });
+    by.get(l.user_id).signups = Number(l.signups);
+  });
+  const q = S.quests.find((x) => x.id === questId) || {}, score = (r) => (q.rank_by === "signups" ? r.signups || 0 : r.engagement);
+  const all = [...by.values()].sort((a, b) => score(b) - score(a));
+  return all.map((r, i) => { if (score(r) !== prev) { rank = i + 1; prev = score(r); } return { ...r, signups: r.signups || 0, rank, share: total ? r.engagement / total : 0 }; });
 }
 function payoutsTab() {
   if (!S.payQuest) S.payQuest = (S.quests.find((q) => q.published && questStatus(q) !== "soon") || S.quests[0] || {}).id || "";
@@ -312,17 +388,17 @@ function payoutsTab() {
   const pays = q ? payouts(q.rewards, board, new Map(board.map((b) => [b.user_id, b.videos]))) : new Map();
   const totalCash = [...pays.values()].reduce((a, p) => a + p.cash, 0);
   const commission = (q?.rewards || []).find((r) => r.type === "commission");
-  $("#panel").innerHTML = `<section class="card"><h2>Payouts</h2><p class="hint">Calculated from approved videos and the latest engagement. Fixed and product prizes go by rank, the pool by engagement share, and bounties by approved video count (oldest first, up to the cap). Check the numbers before paying.</p>
+  $("#panel").innerHTML = `<section class="card"><h2>Payouts</h2><p class="hint">Calculated from approved videos, the latest engagement, and sign-ups through creator links. Fixed and product prizes go by rank, the pool by engagement share, per-video and per-sign-up rewards by count (up to the cap). Check the numbers before paying.</p>
     <div class="toolbar"><select id="pay-q">${qOptions(S.payQuest)}</select>${q ? `<span class="faint small">${q.published ? ({ live: "Still live: these are estimates", soon: "Not started", ended: "Ended: final numbers" })[questStatus(q)] : "Draft"}</span>` : ""}<span class="grow"></span><button class="btn btn-ghost btn-sm" id="pay-csv" type="button">Download CSV</button></div>
     ${q ? `<div class="tiles"><div class="tile"><div class="l">Cash to pay</div><div class="v">${money(totalCash)}</div><div class="s">Budgeted ${money(rewardsSummary(q.rewards).cash)}</div></div>
       <div class="tile"><div class="l">Product prizes</div><div class="v">${num([...pays.values()].reduce((a, p) => a + p.items.length, 0))}</div><div class="s">${esc(rewardsSummary(q.rewards).items.join(", ") || "None")}</div></div>
       <div class="tile"><div class="l">Creators earning</div><div class="v">${num([...pays.values()].filter((p) => p.cash || p.items.length).length)}</div><div class="s">of ${num(board.length)} with approved videos</div></div></div>` : ""}
-    ${commission ? `<p class="flag" style="margin-bottom:12px">Referral commission (${esc(commission.amount)}%) is tracked in the product's own referral system, not here.</p>` : ""}
-    <div class="tbl-wrap"><table class="tbl"><thead><tr><th class="r">Rank</th><th>Creator</th><th>Email</th><th class="r">Videos</th><th class="r">Engagement</th><th class="r">Share</th><th class="r">Cash</th><th>Products</th></tr></thead><tbody>
-    ${board.map((b) => { const p = pays.get(b.user_id) || { cash: 0, items: [] }; return `<tr><td class="r">${b.rank}</td><td><b>${esc(b.profile.display_name || "Creator")}</b></td><td class="small">${esc(b.profile.email || "")}</td><td class="r">${num(b.videos)}</td><td class="r">${num(b.engagement)}</td><td class="r">${(b.share * 100).toFixed(1)}%</td><td class="r"><b>${p.cash ? money(p.cash) : "–"}</b></td><td>${esc(p.items.join(", "))}</td></tr>`; }).join("") || '<tr><td colspan="8" class="faint" style="padding:24px">No approved videos yet.</td></tr>'}
+    ${commission ? `<p class="flag" style="margin-bottom:12px">Referral commission (${esc(commission.amount)}%) is paid from the product's own payment records. Use the Sign-ups tab to see which creator brought each user.</p>` : ""}
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th class="r">Rank</th><th>Creator</th><th>Email</th><th class="r">Videos</th><th class="r">Engagement</th><th class="r">Sign-ups</th><th class="r">Share</th><th class="r">Cash</th><th>Products</th></tr></thead><tbody>
+    ${board.map((b) => { const p = pays.get(b.user_id) || { cash: 0, items: [] }; return `<tr><td class="r">${b.rank}</td><td><b>${esc(b.profile.display_name || "Creator")}</b></td><td class="small">${esc(b.profile.email || "")}</td><td class="r">${num(b.videos)}</td><td class="r">${num(b.engagement)}</td><td class="r">${num(b.signups)}</td><td class="r">${(b.share * 100).toFixed(1)}%</td><td class="r"><b>${p.cash ? money(p.cash) : "–"}</b></td><td>${esc(p.items.join(", "))}</td></tr>`; }).join("") || '<tr><td colspan="9" class="faint" style="padding:24px">No approved videos yet.</td></tr>'}
     </tbody></table></div></section>`;
   $("#pay-q").onchange = (e) => { S.payQuest = e.target.value; payoutsTab(); };
-  $("#pay-csv").onclick = () => csv([["Rank", "Creator", "Email", "Videos", "Engagement", "Share", "Cash (PHP)", "Products"], ...board.map((b) => { const p = pays.get(b.user_id) || { cash: 0, items: [] }; return [b.rank, b.profile.display_name, b.profile.email, b.videos, b.engagement, (b.share * 100).toFixed(2) + "%", p.cash, p.items.join("; ")]; })], `payouts-${q?.slug || "quest"}.csv`);
+  $("#pay-csv").onclick = () => csv([["Rank", "Creator", "Email", "Videos", "Engagement", "Sign-ups", "Share", "Cash (PHP)", "Products"], ...board.map((b) => { const p = pays.get(b.user_id) || { cash: 0, items: [] }; return [b.rank, b.profile.display_name, b.profile.email, b.videos, b.engagement, b.signups, (b.share * 100).toFixed(2) + "%", p.cash, p.items.join("; ")]; })], `payouts-${q?.slug || "quest"}.csv`);
 }
 
 /* ---------------- Brands ---------------- */
