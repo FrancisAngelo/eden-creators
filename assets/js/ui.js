@@ -134,7 +134,7 @@ export function openSignIn(next) { ensureDialog(); if (next) dlg.dataset.next = 
 export async function doSignOut() { await signOut(); location.href = "index.html"; }
 
 /* Thumbnails from the Eden Ventures projects page, used as default campaign covers */
-export const PROJECT_THUMBS = ["onnit", "apex-human", "maker", "citizenai", "chika", "movara", "paldo", "sidequest", "xentry"];
+export const PROJECT_THUMBS = ["onnit", "apex-human", "maker", "internly", "citizenai", "chika", "movara", "paldo", "sidequest", "xentry"];
 export function coverFor(q) {
   if (safeUrl(q.cover_url)) return q.cover_url;
   const slug = q.brand?.slug;
