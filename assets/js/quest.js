@@ -24,7 +24,7 @@ function render() {
     : st === "ended" ? `<span class="note">This quest has ended.</span>`
     : `<button class="btn" type="button" id="join-btn">Join this quest</button><span class="note">${st === "soon" ? "Join now, submit when it opens." : "Free. No follower minimum."}</span>`;
   $("#quest").innerHTML = `
-  <section class="q-hero" style="--brand:${esc(Q.brand?.color || "#17123B")}">
+  <section class="q-hero" style="--brand:${esc(Q.brand?.color || "#86C633")}">
     <div class="wrap">
       <div>
         <div class="ticket-brand">${brandDot(Q.brand)}${esc(Q.brand?.name || "")}${Q.published ? "" : " (draft, only admins can see this)"}</div>

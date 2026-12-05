@@ -1,4 +1,4 @@
-import { admin, isAdmin, questStatus, rewardsSummary, payouts, PLATFORMS, DEMO, resetDemo } from "./api.js";
+import { admin, isAdmin, questStatus, rewardsSummary, payouts, PLATFORMS, DEMO, resetDemo, signInWithPassword, signOut } from "./api.js";
 import { TIMEZONE } from "./config.js";
 import { $, $$, esc, safeUrl, num, money, compact, fmtDate, fmtWhen, mountHeader, toast, REWARD_TYPES, rankLabel, rewardHeadline } from "./ui.js";
 
@@ -9,8 +9,8 @@ let S = { tab: "overview", brands: [], quests: [], subs: [], creators: [], joins
 
 async function main() {
   const user = await mountHeader();
-  if (!user) { $("#admin").innerHTML = `<div style="padding:80px 0;max-width:520px"><h1 style="font-size:2rem">Admin</h1><p class="muted" style="margin-top:10px">Sign in with an admin email to manage quests.</p><button class="btn" data-signin data-next="admin.html" style="margin-top:18px">Sign in</button></div>`; return; }
-  if (!(await isAdmin())) { $("#admin").innerHTML = `<div style="padding:80px 0;max-width:560px"><h1 style="font-size:2rem">No admin access</h1><p class="muted" style="margin-top:10px">${esc(user.email)} isn't on the admin list. Ask an existing admin to add you in the Team tab.</p></div>`; return; }
+  if (!user) { loginForm(); return; }
+  if (!(await isAdmin())) { $("#admin").innerHTML = `<div style="padding:80px 0;max-width:560px"><h1 style="font-size:2rem">No admin access</h1><p class="muted" style="margin-top:10px">${esc(user.email)} isn't on the admin list. Sign out and use the team login, or ask an admin to add you in the Team tab.</p><button class="btn btn-ghost" id="so" type="button" style="margin-top:16px">Sign out</button></div>`; $("#so").onclick = async () => { await signOut(); location.reload(); }; return; }
   $("#admin").innerHTML = `<nav class="a-tabs" role="tablist">${TABS.map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="false">${l}${k === "review" ? '<span class="count" id="pending-count"></span>' : ""}</button>`).join("")}</nav><div class="a-panel" id="panel"></div>
     ${DEMO ? '<p class="faint small" style="margin:-50px 0 40px">Demo data lives in this browser. <button class="btn btn-ghost btn-sm" id="reset-demo" type="button">Reset sample data</button></p>' : ""}`;
   $$(".a-tabs button").forEach((b) => b.addEventListener("click", () => show(b.dataset.tab)));
@@ -18,6 +18,22 @@ async function main() {
   await load();
   show(location.hash.slice(1) || "overview");
   window.addEventListener("hashchange", () => { if (location.hash.slice(1) !== S.tab) show(location.hash.slice(1)); });
+}
+function loginForm() {
+  $("#admin").innerHTML = `<div style="padding:64px 0;max-width:440px">
+    <h1 style="font-size:2rem">Admin</h1><p class="muted" style="margin-top:8px">Sign in with the team login.</p>
+    <form class="form-card" id="pw-form" style="margin-top:20px">
+      <div class="field"><label for="pw-user">Username</label><input id="pw-user" autocomplete="username" required></div>
+      <div class="field"><label for="pw-pass">Password</label><input id="pw-pass" type="password" autocomplete="current-password" required></div>
+      <button class="btn" type="submit" style="width:100%">Sign in</button><p class="msg" id="pw-msg" role="alert"></p>
+    </form>
+    <p class="faint small" style="margin-top:14px">Have your own admin email? <a href="#" data-signin data-next="admin.html">Get a sign-in link instead</a>.</p></div>`;
+  $("#pw-form").onsubmit = async (e) => {
+    e.preventDefault(); const msg = $("#pw-msg"), btn = $("#pw-form button");
+    btn.disabled = true; msg.className = "msg"; msg.textContent = "Signing in…";
+    try { await signInWithPassword($("#pw-user").value, $("#pw-pass").value); location.reload(); }
+    catch (err) { msg.className = "msg err"; msg.textContent = err.message; btn.disabled = false; }
+  };
 }
 async function load() {
   [S.brands, S.quests, S.subs, S.creators, S.joins] = await Promise.all([admin.brands(), admin.quests(), admin.submissions(), admin.creators(), admin.joins()]);
@@ -125,7 +141,7 @@ function quests() {
   const cur = S.editQuest;
   $("#panel").innerHTML = `<div class="ed-grid">
     <section class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px"><h2>Quests</h2><button class="btn btn-sm" id="new-q" type="button">New quest</button></div>
-      <div class="q-list">${S.quests.map((q) => `<button class="q-item ${cur && cur.id === q.id ? "on" : ""}" type="button" data-id="${esc(q.id)}" style="--brand:${esc(q.brand?.color || "#17123B")}"><span class="bar"></span>
+      <div class="q-list">${S.quests.map((q) => `<button class="q-item ${cur && cur.id === q.id ? "on" : ""}" type="button" data-id="${esc(q.id)}" style="--brand:${esc(q.brand?.color || "#86C633")}"><span class="bar"></span>
         <span><b>${esc(q.title)}</b><span class="faint small" style="display:block">${esc(q.brand?.name || "")} · ${esc(fmtDate(q.start_at))} to ${esc(fmtDate(q.end_at))}</span></span>
         <span class="small">${q.published ? `<span class="status ${questStatus(q)}">${{ live: "Live", soon: "Upcoming", ended: "Ended" }[questStatus(q)]}</span>` : '<span class="faint">Draft</span>'}</span></button>`).join("") || '<p class="faint">No quests yet.</p>'}</div>
     </section>
@@ -320,11 +336,11 @@ function brands(edit) {
         <div class="field"><label>Tagline</label><input name="tagline" maxlength="90" value="${esc(b.tagline || "")}"></div>
         <div class="field"><label>Website</label><input name="url" type="url" value="${esc(b.url || "")}"></div>
         <div class="field"><label>Logo image link (optional)</label><input name="logo_url" type="url" value="${esc(b.logo_url || "")}" placeholder="Square image works best"></div>
-        <div class="row2"><div class="field"><label>Brand color</label><input name="color" type="color" value="${esc(b.color || "#17123B")}" style="height:46px;padding:4px"></div><div class="field"><label>Order</label><input name="sort" type="number" value="${esc(b.sort ?? 100)}"></div></div>
+        <div class="row2"><div class="field"><label>Brand color</label><input name="color" type="color" value="${esc(b.color || "#86C633")}" style="height:46px;padding:4px"></div><div class="field"><label>Order</label><input name="sort" type="number" value="${esc(b.sort ?? 100)}"></div></div>
         <label class="switch"><input type="checkbox" name="active" ${b.active !== false ? "checked" : ""}> Show this brand to creators</label>
         <div style="margin-top:16px"><button class="btn" type="submit">Save brand</button></div><p class="msg" id="b-msg"></p>
       </form>` : '<p class="faint">Pick a brand to edit, or add a new one. Hidden brands don\'t show on the site, but you can still prepare quests for them.</p>'}</section></div>`;
-  $("#new-b").onclick = () => brands({ active: true, color: "#17123B", sort: 100 });
+  $("#new-b").onclick = () => brands({ active: true, color: "#86C633", sort: 100 });
   $$(".q-item").forEach((x) => x.onclick = () => brands(S.brands.find((y) => y.id === x.dataset.id)));
   const f = $("#b-form");
   if (f) f.onsubmit = async (e) => {

@@ -67,7 +67,7 @@ export function topReward(rewards) {
 }
 
 /* ---------- header + sign-in ---------- */
-const MARK = '<svg viewBox="0 0 24 24" fill="none" stroke="#FFC53D" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M12 8c0-2.5 2-4 4.5-4 0 3-2 4.5-4.5 4.5M12 12c0-2.5-2-4-4.5-4 0 3 2 4.5 4.5 4.5"/></svg>';
+const MARK = '<svg viewBox="0 0 24 24" fill="none" stroke="#86C633" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M12 8c0-2.5 2-4 4.5-4 0 3-2 4.5-4.5 4.5M12 12c0-2.5-2-4-4.5-4 0 3 2 4.5 4.5 4.5"/></svg>';
 export async function mountHeader(active) {
   const host = $("#topbar");
   const user = await getUser();
@@ -127,7 +127,7 @@ export function ticketHTML(q, opts = {}) {
   const top = topReward(q.rewards);
   const more = Math.max(0, (q.rewards || []).length - 1);
   const when = st === "live" ? timeLeft(q.end_at) : st === "soon" ? startsIn(q.start_at) : "Ended " + fmtDate(q.end_at);
-  return `<a class="ticket" href="quest.html?q=${encodeURIComponent(q.slug)}" style="--brand:${esc(q.brand?.color || "#17123B")}">
+  return `<a class="ticket" href="quest.html?q=${encodeURIComponent(q.slug)}" style="--brand:${esc(q.brand?.color || "#86C633")}">
     <div class="ticket-main">
       <div class="ticket-brand">${brandDot(q.brand)}${esc(q.brand?.name || "")}</div>
       <h3>${esc(q.title)}</h3>

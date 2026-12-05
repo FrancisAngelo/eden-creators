@@ -349,3 +349,8 @@ grant select on public.engagement to authenticated;
 grant all on public.brands, public.quests, public.quest_rewards, public.admins, public.engagement to authenticated;
 grant update, delete on public.submissions, public.quest_joins to authenticated;
 grant usage on all sequences in schema public to authenticated;
+
+-- Visitors who aren't signed in never touch private tables (Supabase can grant these to anon by default)
+revoke all on public.submissions, public.quest_joins, public.engagement, public.profiles, public.admins from anon;
+revoke all on public.latest_engagement from anon;
+revoke insert, update, delete, truncate on public.brands, public.quests, public.quest_rewards from anon;

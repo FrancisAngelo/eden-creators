@@ -28,7 +28,7 @@ function seed() {
   const brands = [
     { id: "b-onnit", slug: "onnit", name: "Onnit", tagline: "Your AI assistant on WhatsApp and Telegram", url: "https://onnit.ai/", color: "#E5620F", active: true, sort: 10 },
     { id: "b-apex", slug: "apex-human", name: "Apex Human", tagline: "Practical AI training for people and teams", url: "https://www.apexhuman.ai/", color: "#2F5BEA", active: true, sort: 20 },
-    { id: "b-maker", slug: "maker", name: "Maker", tagline: "One request, one finished deliverable", url: "https://www.makeragent.ai/", color: "#111827", active: true, sort: 30 },
+    { id: "b-maker", slug: "maker", name: "Maker", tagline: "One request, one finished deliverable", url: "https://www.makeragent.ai/", color: "#5B6B85", active: true, sort: 30 },
     { id: "b-internly", slug: "internly", name: "Internly", tagline: "Find your first internship", url: "https://internly.io/", color: "#7C3AED", active: true, sort: 40 },
     { id: "b-paldo", slug: "paldo", name: "Paldo", tagline: "Scan receipts, earn points, win prizes", url: "https://www.paldo.to/", color: "#16A34A", active: false, sort: 80 },
   ];
@@ -243,6 +243,15 @@ export async function sendMagicLink(email, redirectPath) {
   must(await c.auth.signInWithOtp({ email, options: { emailRedirectTo: redirect } }));
   return { demo: false };
 }
+// Shared team login for the admin page (username + password). A username without "@" maps to <name>@edencreators.team
+export const TEAM_DOMAIN = "edencreators.team";
+export async function signInWithPassword(user, password) {
+  const email = String(user || "").trim().toLowerCase().includes("@") ? String(user).trim().toLowerCase() : String(user || "").trim().toLowerCase() + "@" + TEAM_DOMAIN;
+  if (DEMO) { db().session = { id: "demo-user", email: "you@example.com" }; save(); return; }
+  const c = await client();
+  const { error } = await c.auth.signInWithPassword({ email, password });
+  if (error) throw new Error(/invalid/i.test(error.message) ? "Wrong username or password." : error.message);
+}
 export async function signOut() {
   if (DEMO) { db().session = null; save(); return; }
   const c = await client(); await c.auth.signOut();
@@ -328,7 +337,7 @@ export async function submitVideo(questId, f) {
 export const admin = {
   async brands() { return listBrands({ all: true }); },
   async saveBrand(b) {
-    const row = { slug: b.slug, name: b.name, tagline: b.tagline || "", url: b.url || null, logo_url: b.logo_url || null, color: b.color || "#17123B", active: !!b.active, sort: Number(b.sort) || 100 };
+    const row = { slug: b.slug, name: b.name, tagline: b.tagline || "", url: b.url || null, logo_url: b.logo_url || null, color: b.color || "#86C633", active: !!b.active, sort: Number(b.sort) || 100 };
     if (DEMO) { const d = db(); if (b.id) Object.assign(d.brands.find((x) => x.id === b.id), row); else d.brands.push({ id: uid(), ...row }); save(); return; }
     const c = await client();
     must(b.id ? await c.from("brands").update(row).eq("id", b.id) : await c.from("brands").insert(row));

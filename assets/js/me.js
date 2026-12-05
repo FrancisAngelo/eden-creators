@@ -24,7 +24,7 @@ async function main() {
         ${mine.length ? mine.map((q) => {
           const s = subs.filter((x) => x.quest_id === q.id);
           const st = questStatus(q);
-          return `<article class="mine-q" style="--brand:${esc(q.brand?.color || "#17123B")}">
+          return `<article class="mine-q" style="--brand:${esc(q.brand?.color || "#86C633")}">
             <header><span><a href="quest.html?q=${encodeURIComponent(q.slug)}">${esc(q.title)}</a><br><span class="faint small">${esc(q.brand?.name || "")} · ${st === "live" ? esc(timeLeft(q.end_at)) : st === "soon" ? "Opens " + esc(fmtDate(q.start_at)) : "Ended"}</span></span>
               ${st === "live" ? `<a class="btn btn-sm" href="quest.html?q=${encodeURIComponent(q.slug)}#submit">Submit a video</a>` : ""}</header>
             ${s.length ? s.map((v) => `<div class="mine-sub"><span><b>${esc(v.title)}</b><br><span class="faint small">Sent ${esc(fmtDate(v.created_at))}${v.status === "rejected" && v.admin_note ? " · " + esc(v.admin_note) : ""}</span></span>

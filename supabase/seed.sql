@@ -4,7 +4,7 @@
 insert into public.brands (slug, name, tagline, url, color, active, sort) values
   ('onnit',      'Onnit',      'Your AI assistant on WhatsApp and Telegram',            'https://onnit.ai/',             '#E5620F', true,  10),
   ('apex-human', 'Apex Human', 'Practical AI training for people and teams',             'https://www.apexhuman.ai/',     '#2F5BEA', true,  20),
-  ('maker',      'Maker',      'One request, one finished deliverable',                  'https://www.makeragent.ai/',    '#111827', true,  30),
+  ('maker',      'Maker',      'One request, one finished deliverable',                  'https://www.makeragent.ai/',    '#5B6B85', true,  30),
   ('internly',   'Internly',   'Find your first internship',                             'https://internly.io/',          '#7C3AED', true,  40),
   ('citizenai',  'CitizenAI',  'Email, phone, socials, and a wallet for your AI agents', 'https://citizenagent.ai/',      '#0F766E', false, 50),
   ('chika',      'Chika',      'AI characters that remember you',                        'https://www.chikachat.com/',    '#DB2777', false, 60),
