@@ -1,5 +1,6 @@
 import { admin, isAdmin, questStatus, rewardsSummary, payouts, PLATFORMS, DEMO, resetDemo, signInWithPassword, signOut } from "./api.js";
 import { TIMEZONE } from "./config.js";
+import { columnChart, lineChart, barList, compactNum, PLATFORM_COLORS, SINGLE } from "./charts.js";
 import { $, $$, esc, safeUrl, num, money, compact, fmtDate, fmtWhen, mountHeader, toast, REWARD_TYPES, rankLabel, rewardHeadline } from "./ui.js";
 
 const METRICS = ["views", "likes", "comments", "shares", "saves"];
@@ -17,7 +18,7 @@ function oddEng(list) {
 }
 const engTotal = (list) => (list || []).reduce((a, e) => a + METRICS.reduce((x, k) => x + (Number(e[k]) || 0), 0), 0);
 const TABS = [["overview", "Overview"], ["review", "Review videos"], ["quests", "Campaigns"], ["engagement", "Engagement"], ["signups", "Sign-ups"], ["payouts", "Payouts"], ["brands", "Brands"], ["creators", "Creators"], ["team", "Team"]];
-let S = { tab: "overview", brands: [], quests: [], subs: [], creators: [], joins: [], links: [], editQuest: null, review: { quest: "", status: "pending", q: "", ads: false }, engQuest: "", payQuest: "", sigQuest: "" };
+let S = { tab: "overview", brands: [], quests: [], subs: [], creators: [], joins: [], links: [], editQuest: null, review: { quest: "", status: "pending", q: "", ads: false }, engQuest: "", payQuest: "", sigQuest: "", ov: { period: "week", quest: "", brand: "", metric: "engagement" }, events: null };
 const linkRow = (questId, userId) => S.links.find((l) => l.quest_id === questId && l.user_id === userId) || { clicks: 0, signups: 0, purchases: 0, ref_code: "" };
 const questSignups = (questId) => S.links.filter((l) => l.quest_id === questId).reduce((a, l) => a + Number(l.signups || 0), 0);
 
@@ -50,6 +51,7 @@ function loginForm() {
   };
 }
 async function load() {
+  S.events = null;
   [S.brands, S.quests, S.subs, S.creators, S.joins, S.links] = await Promise.all([admin.brands(), admin.quests(), admin.submissions(), admin.creators(), admin.joins(), admin.linkStats().catch(() => [])]);
   $("#pending-count").textContent = S.subs.filter((s) => s.status === "pending").length || "";
 }
@@ -68,34 +70,124 @@ function csv(rows, name) {
 }
 
 /* ---------------- Overview ---------------- */
-function overview() {
-  const live = S.quests.filter((q) => q.published && questStatus(q) === "live");
-  const approved = S.subs.filter((s) => s.status === "approved" || s.status === "featured");
+/* Time ranges in Philippine time (UTC+8, no daylight saving) */
+const HOUR = 3600000, DAY = 86400000, PH = 8 * HOUR;
+const phMidnight = (t) => Math.floor((t + PH) / DAY) * DAY - PH;
+const PERIODS = [["today", "Today"], ["week", "Week"], ["month", "Month"], ["all", "All"]];
+function periodRange(period) {
+  const now = Date.now(), today = phMidnight(now);
+  if (period === "today") return { start: today, end: today + DAY, step: HOUR };
+  if (period === "week") return { start: today - 6 * DAY, end: today + DAY, step: DAY };
+  if (period === "month") return { start: today - 29 * DAY, end: today + DAY, step: DAY };
+  const times = [...S.subs.map((x) => +new Date(x.created_at)), ...S.joins.map((x) => +new Date(x.joined_at)), ...(S.events || []).map((e) => e[0] * 1000)].filter((t) => t > 0);
+  const first = phMidnight(times.length ? Math.min(...times) : today - 29 * DAY);
+  const days = Math.round((today + DAY - first) / DAY);
+  return days > 92 ? { start: first, end: today + DAY, step: 7 * DAY } : { start: first, end: today + DAY, step: DAY };
+}
+function buckets(r) {
+  const out = [];
+  for (let t = r.start; t < r.end; t += r.step) {
+    const d = new Date(t + PH);
+    const label = r.step === HOUR ? `${d.getUTCHours() % 12 || 12}${d.getUTCHours() < 12 ? "am" : "pm"}` : d.toLocaleDateString("en-PH", { month: "short", day: "numeric", timeZone: "UTC" });
+    const tip = r.step === HOUR ? `${label}–${(d.getUTCHours() + 1) % 12 || 12}${d.getUTCHours() + 1 < 12 || d.getUTCHours() + 1 === 24 ? "am" : "pm"}` : r.step === DAY ? d.toLocaleDateString("en-PH", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }) : `Week of ${label}`;
+    out.push({ t, label, tip });
+  }
+  return out;
+}
+const bucketOf = (r, t) => (t < r.start || t >= r.end ? -1 : Math.floor((t - r.start) / r.step));
+const latestByPlatform = (list) => { const m = new Map(); (list || []).forEach((e) => { const k = e.platform || "other", c = m.get(k); if (!c || new Date(e.checked_at || 0) >= new Date(c.checked_at || 0)) m.set(k, e); }); return [...m.values()]; };
+const OV_METRICS = [["engagement", "Engagement"], ["views", "Views"], ["likes", "Likes"], ["comments", "Comments"], ["shares", "Shares"], ["saves", "Saves"]];
+const metricOf = (e, m) => (m === "engagement" ? METRICS.reduce((a, k) => a + (Number(e[k]) || 0), 0) : Number(e[m]) || 0);
+
+async function overview() {
+  if (!S.events) { $("#panel").innerHTML = '<div class="empty">Loading…</div>'; try { S.events = await admin.linkEvents(null); } catch (e) { console.error(e); S.events = []; } }
+  const f = S.ov, r = periodRange(f.period), B = buckets(r);
+  const inQ = (qid) => { const q = S.quests.find((x) => x.id === qid); return q && (!f.quest || q.id === f.quest) && (!f.brand || q.brand_id === f.brand); };
+  const inR = (t) => { t = +new Date(t); return t >= r.start && t < r.end; };
+  const subs = S.subs.filter((x) => inQ(x.quest_id) && inR(x.created_at));
+  const ok = subs.filter((x) => x.status === "approved" || x.status === "featured");
+  const joins = S.joins.filter((x) => inQ(x.quest_id) && inR(x.joined_at));
+  const ev = (S.events || []).filter((e) => inQ(e[1]) && inR(e[0] * 1000));
+  const opens = ev.reduce((a, e) => a + e[2], 0), signups = ev.reduce((a, e) => a + e[3], 0), buys = ev.reduce((a, e) => a + e[4], 0);
+  const pending = S.subs.filter((x) => x.status === "pending" && inQ(x.quest_id)).length;
+  // per-bucket series
+  const z = () => B.map(() => 0), sSign = z(), sOpen = z(), sVid = z();
+  ev.forEach((e) => { const b = bucketOf(r, e[0] * 1000); if (b >= 0) { sOpen[b] += e[2]; sSign[b] += e[3]; } });
+  subs.forEach((x) => { const b = bucketOf(r, +new Date(x.created_at)); if (b >= 0) sVid[b]++; });
+  // social: latest numbers per platform on approved videos sent in this period
+  const plat = new Map(PLATFORMS.map(([k, l]) => [k, { key: k, name: l, videos: 0, views: 0, likes: 0, comments: 0, shares: 0, saves: 0, engagement: 0, series: z() }]));
+  ok.forEach((x) => {
+    const b = bucketOf(r, +new Date(x.created_at));
+    PLATFORMS.forEach(([k]) => { if (x[k]) plat.get(k).videos++; });
+    latestByPlatform(x.engagement).forEach((e) => {
+      const p = plat.get(e.platform); if (!p) return;
+      METRICS.forEach((m) => (p[m] += Number(e[m]) || 0)); p.engagement += metricOf(e, "engagement");
+      if (b >= 0) p.series[b] += metricOf(e, f.metric);
+    });
+  });
+  const P = [...plat.values()], active = P.filter((p) => p.videos || p.engagement), mLabel = OV_METRICS.find(([k]) => k === f.metric)[1];
+  const periodName = { today: "today", week: "the last 7 days", month: "the last 30 days", all: "all time" }[f.period];
+  const live = S.quests.filter((q) => q.published && questStatus(q) === "live" && inQ(q.id));
   const cash = live.reduce((a, q) => a + rewardsSummary(q.rewards).cash, 0);
+
   $("#panel").innerHTML = `
-  <div class="tiles">
-    <div class="tile"><div class="l">Live campaigns</div><div class="v">${num(live.length)}</div><div class="s">${num(S.quests.filter((q) => !q.published).length)} drafts</div></div>
-    <div class="tile"><div class="l">Creators signed up</div><div class="v">${num(S.creators.length)}</div><div class="s">${num(new Set(S.joins.map((j) => j.user_id)).size)} joined a campaign</div></div>
-    <div class="tile"><div class="l">Waiting for review</div><div class="v">${num(S.subs.filter((s) => s.status === "pending").length)}</div><div class="s">Open Review videos</div></div>
-    <div class="tile"><div class="l">Approved videos</div><div class="v">${num(approved.length)}</div><div class="s">${num(S.subs.length)} submitted in total</div></div>
-    <div class="tile"><div class="l">Total engagement</div><div class="v">${compact(approved.reduce((a, s) => a + engTotal(s.engagement), 0))}</div><div class="s">Latest numbers, approved videos</div></div>
-    <div class="tile"><div class="l">Sign-ups from creator links</div><div class="v">${num(S.links.reduce((a, l) => a + Number(l.signups || 0), 0))}</div><div class="s">${num(S.links.reduce((a, l) => a + Number(l.clicks || 0), 0))} link opens</div></div>
-    <div class="tile"><div class="l">Cash in live campaigns</div><div class="v">${money(cash)}</div><div class="s">Prizes, pools, and bounty caps</div></div>
+  <div class="toolbar ov-bar">
+    <div class="seg-a" role="group" aria-label="Time range">${PERIODS.map(([k, l]) => `<button type="button" data-p="${k}" aria-pressed="${f.period === k}">${l}</button>`).join("")}</div>
+    <select id="ov-brand" aria-label="Brand"><option value="">All brands</option>${S.brands.map((b) => `<option value="${esc(b.id)}" ${f.brand === b.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select>
+    <select id="ov-q" aria-label="Campaign"><option value="">All campaigns</option>${S.quests.filter((q) => !f.brand || q.brand_id === f.brand).map((q) => `<option value="${esc(q.id)}" ${f.quest === q.id ? "selected" : ""}>${esc(q.title)}</option>`).join("")}</select>
+    <span class="grow"></span><span class="faint small">Showing ${esc(periodName)} · Philippine time</span>
   </div>
-  <section class="card"><h2>Campaigns</h2><p class="hint">Engagement is the sum of the latest views, likes, comments, shares, and saves on approved videos. Cost per sign-up uses the campaign's full cash budget.</p>
+  <div class="tiles">
+    <div class="tile"><div class="l">Sign-ups</div><div class="v">${num(signups)}</div><div class="s">${opens ? ((signups / opens) * 100).toFixed(1) + "% of link opens" : "No link opens yet"}</div></div>
+    <div class="tile"><div class="l">Link opens</div><div class="v">${num(opens)}</div><div class="s">${num(buys)} purchases</div></div>
+    <div class="tile"><div class="l">Videos submitted</div><div class="v">${num(subs.length)}</div><div class="s">${num(ok.length)} approved</div></div>
+    <div class="tile"><div class="l">Engagement</div><div class="v">${compact(P.reduce((a, p) => a + p.engagement, 0))}</div><div class="s">On approved videos sent in this range</div></div>
+    <div class="tile"><div class="l">Creators joined</div><div class="v">${num(joins.length)}</div><div class="s">${num(new Set(joins.map((j) => j.user_id)).size)} different creators</div></div>
+    <div class="tile"><div class="l">Waiting for review</div><div class="v">${num(pending)}</div><div class="s">Right now, any date</div></div>
+    <div class="tile"><div class="l">Cash in live campaigns</div><div class="v">${money(cash)}</div><div class="s">${num(live.length)} live campaigns</div></div>
+  </div>
+  <div class="ch-grid">
+    <section class="card"><h2>Sign-ups</h2><p class="hint">From creator links, per ${r.step === HOUR ? "hour" : r.step === DAY ? "day" : "week"}.</p><div class="chart" id="ch-sign"></div></section>
+    <section class="card"><h2>Link opens</h2><p class="hint">People who opened a creator link.</p><div class="chart" id="ch-open"></div></section>
+    <section class="card"><h2>Videos submitted</h2><p class="hint">All statuses, by the time they were sent.</p><div class="chart" id="ch-vid"></div></section>
+  </div>
+  <section class="card"><div class="ov-head"><div><h2>Social platforms</h2><p class="hint">Latest numbers on approved videos sent in this range, by platform.</p></div>
+    <select id="ov-metric" aria-label="Measure">${OV_METRICS.map(([k, l]) => `<option value="${k}" ${f.metric === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+    ${active.length ? `<div class="soc-grid"><div><h3 class="soc-t">${esc(mLabel)} by platform</h3><div id="ch-plat"></div></div>
+      <div><h3 class="soc-t">${esc(mLabel)} over time</h3><div class="legend" id="soc-legend"></div><div class="chart" id="ch-plat-t"></div></div></div>
+    <div class="tbl-wrap" style="margin-top:14px"><table class="tbl"><thead><tr><th>Platform</th><th class="r">Videos</th><th class="r">Views</th><th class="r">Likes</th><th class="r">Comments</th><th class="r">Shares</th><th class="r">Saves</th><th class="r">Engagement</th></tr></thead><tbody>
+      ${active.sort((a, b) => b.engagement - a.engagement).map((p) => `<tr><td><span class="lg-key" style="background:${PLATFORM_COLORS[p.key]}"></span>${esc(p.name)}</td><td class="r">${num(p.videos)}</td><td class="r">${num(p.views)}</td><td class="r">${num(p.likes)}</td><td class="r">${num(p.comments)}</td><td class="r">${num(p.shares)}</td><td class="r">${num(p.saves)}</td><td class="r"><b>${num(p.engagement)}</b></td></tr>`).join("")}
+    </tbody></table></div>` : '<div class="empty">No approved videos with engagement numbers in this range yet.</div>'}
+  </section>
+  <section class="card"><h2>Campaigns</h2><p class="hint">All-time numbers. Engagement is the sum of the latest views, likes, comments, shares, and saves on approved videos. Cost per sign-up uses the campaign's full cash budget.</p>
     <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Campaign</th><th>Status</th><th>Dates</th><th class="r">Joined</th><th class="r">Videos</th><th class="r">To review</th><th class="r">Engagement</th><th class="r">Sign-ups</th><th class="r">Cost per sign-up</th></tr></thead><tbody>
-    ${S.quests.map((q) => {
-      const subs = S.subs.filter((s) => s.quest_id === q.id), ok = subs.filter((s) => s.status === "approved" || s.status === "featured");
-      const eng = ok.reduce((a, s) => a + engTotal(s.engagement), 0), c = rewardsSummary(q.rewards).cash;
+    ${S.quests.filter((q) => inQ(q.id)).map((q) => {
+      const qs = S.subs.filter((x) => x.quest_id === q.id), qok = qs.filter((x) => x.status === "approved" || x.status === "featured");
+      const eng = qok.reduce((a, x) => a + engTotal(latestByPlatform(x.engagement)), 0), c = rewardsSummary(q.rewards).cash;
       const st = q.published ? questStatus(q) : "draft";
       return `<tr><td><a href="quest.html?q=${encodeURIComponent(q.slug)}" target="_blank"><b>${esc(q.title)}</b></a><div class="faint small">${esc(q.brand?.name || "")}</div></td>
         <td><span class="status ${st === "draft" ? "ended" : st}">${{ live: "Live", soon: "Upcoming", ended: "Ended", draft: "Draft" }[st]}</span></td>
         <td class="small">${esc(fmtDate(q.start_at))} to ${esc(fmtDate(q.end_at))}</td>
-        <td class="r">${num(S.joins.filter((j) => j.quest_id === q.id).length)}</td><td class="r">${num(subs.length)}</td>
-        <td class="r">${num(subs.filter((s) => s.status === "pending").length)}</td><td class="r">${num(eng)}</td>
+        <td class="r">${num(S.joins.filter((j) => j.quest_id === q.id).length)}</td><td class="r">${num(qs.length)}</td>
+        <td class="r">${num(qs.filter((x) => x.status === "pending").length)}</td><td class="r">${num(eng)}</td>
         <td class="r">${num(questSignups(q.id))}</td><td class="r">${questSignups(q.id) && c ? money(c / questSignups(q.id)) : "–"}</td></tr>`;
-    }).join("") || '<tr><td colspan="9" class="faint">No campaigns yet. Create one in the Campaigns tab.</td></tr>'}
+    }).join("") || '<tr><td colspan="9" class="faint">No campaigns match these filters.</td></tr>'}
     </tbody></table></div></section>`;
+
+  const labels = B.map((b) => b.label), tips = B.map((b) => b.tip);
+  columnChart($("#ch-sign"), { title: "Sign-ups", labels, tips, values: sSign, color: SINGLE, unit: "sign-ups" });
+  columnChart($("#ch-open"), { title: "Link opens", labels, tips, values: sOpen, color: SINGLE, unit: "link opens" });
+  columnChart($("#ch-vid"), { title: "Videos submitted", labels, tips, values: sVid, color: SINGLE, unit: "videos" });
+  if (active.length) {
+    const shown = PLATFORMS.map(([k]) => plat.get(k)).filter((p) => p.videos || p.engagement); // fixed platform order keeps colors stable
+    barList($("#ch-plat"), { title: `${mLabel} by platform`, unit: mLabel.toLowerCase(), items: shown.map((p) => ({ name: p.name, color: PLATFORM_COLORS[p.key], value: f.metric === "engagement" ? p.engagement : p[f.metric], detail: [{ value: num(p.videos), name: "videos" }] })).sort((a, b) => b.value - a.value) });
+    $("#soc-legend").innerHTML = shown.map((p) => `<span><i style="background:${PLATFORM_COLORS[p.key]}"></i>${esc(p.name)}</span>`).join("");
+    lineChart($("#ch-plat-t"), { title: `${mLabel} over time by platform`, labels, tips, series: shown.map((p) => ({ name: p.name, color: PLATFORM_COLORS[p.key], values: p.series })) });
+  }
+  $$(".ov-bar [data-p]").forEach((b) => (b.onclick = () => { f.period = b.dataset.p; overview(); }));
+  $("#ov-brand").onchange = (e) => { f.brand = e.target.value; if (f.quest && S.quests.find((q) => q.id === f.quest)?.brand_id !== f.brand && f.brand) f.quest = ""; overview(); };
+  $("#ov-q").onchange = (e) => { f.quest = e.target.value; overview(); };
+  $("#ov-metric").onchange = (e) => { f.metric = e.target.value; overview(); };
 }
 
 /* ---------------- Review ---------------- */

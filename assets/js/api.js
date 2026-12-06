@@ -20,7 +20,7 @@ const must = ({ data, error }) => { if (error) throw new Error(error.message); r
 /* ======================================================================
    Demo store
    ====================================================================== */
-const DEMO_KEY = "eden_creators_demo_v3";
+const DEMO_KEY = "eden_creators_demo_v5";
 const day = 86400000;
 function seed() {
   const now = Date.now();
@@ -105,31 +105,47 @@ function seed() {
   const people = [["u1", "Juana D.", "juanadc"], ["u2", "Paolo R.", "paolo.r"], ["u3", "Bea L.", "bealim"], ["u4", "Gab T.", "gabtan"], ["u5", "Miko R.", "mikoramos"], ["u6", "Trina G.", "trinag"]];
   const profiles = people.map(([id, display_name, handle]) => ({ id, email: handle + "@example.com", display_name, handle, tiktok: "@" + handle, instagram: "", facebook: "", youtube: "", threads: "", x: "", city: "Manila", created_at: iso(now - 9 * day) }));
   profiles.push({ id: "demo-user", email: "you@example.com", display_name: "You", handle: "", tiktok: "", instagram: "", facebook: "", youtube: "", threads: "", x: "", city: "", created_at: iso(now) });
-  const joins = [], submissions = [], engagement = [], conversions = [], clickCounts = {};
+  const joins = [], submissions = [], engagement = [], conversions = [], clickCounts = {}, clickLog = [];
   let n = 0;
   [["q1", ["u1", "u2", "u3", "u4", "u5", "u6"]], ["q2", ["u2", "u3", "u6"]], ["q3", ["u1", "u4", "u5"]], ["q5", ["u1", "u2"]], ["q6", ["u3", "u5", "u6", "u2"]], ["q7", ["u4", "u1"]], ["q8", ["u6", "u3"]], ["q9", ["u2"]]].forEach(([qid, users]) => {
     users.forEach((uid, i) => {
       const ref_code = (qid + uid).replace(/[^a-z0-9]/g, "").slice(0, 8);
       joins.push({ quest_id: qid, user_id: uid, referral_link: "", ref_code, joined_at: iso(now - (8 - i) * day) });
       const clicks = 40 + ((n + 3) * 37) % 260;
-      for (let c = 0; c < Math.round(clicks / 25); c++) conversions.push({ id: conversions.length + 1, ref_code, event: "signup", source: "postback", created_at: iso(now - c * 3600000) });
+      // spread this creator's link opens and sign-ups over the past few weeks (demo data)
+      const span = Math.max(1, Math.min(28, Math.round((now - new Date(quests.find((x) => x.id === qid)?.start_at || now).getTime()) / day)));
+      const at = (k, salt) => iso(now - (((k * 7919 + salt * 104729) % (span * 24)) + 0.5) * 3600000);
+      for (let c = 0; c < Math.round(clicks / 25); c++) conversions.push({ id: conversions.length + 1, ref_code, event: "signup", source: "postback", created_at: at(c + n, 3) });
+      for (let c = 0; c < Math.round(clicks / 140); c++) conversions.push({ id: conversions.length + 1, ref_code, event: "purchase", source: "postback", created_at: at(c + n, 11) });
       clickCounts[ref_code] = clicks;
+      for (let c = 0; c < clicks; c++) clickLog.push({ ref_code, at: at(c + n * 3, 7) });
       const count = 1 + (i % 3);
       for (let k = 0; k < count; k++) {
         n++;
         const status = k === 2 ? "pending" : (i === 0 && k === 0 ? "featured" : (i === 5 && k === 1 ? "rejected" : "approved"));
         const id = "s" + n;
         submissions.push({ id, quest_id: qid, user_id: uid, title: ["Morning routine with Onnit", "Price check challenge", "Booking dinner in one chat", "Before and after", "First try", "Day in my life"][(n + k) % 6],
-          posted_on: new Date(now - (k + 1) * day).toISOString().slice(0, 10), tiktok: "https://www.tiktok.com/@" + uid + "/video/" + (7000 + n), instagram: k % 2 ? "https://www.instagram.com/reel/demo" + n : "", facebook: "", threads: "", youtube: "", x: "",
-          status, admin_note: "", created_at: iso(now - (k + 1) * day + 3600000), reviewed_at: null });
+          // spread demo videos across the campaign so far, on a mix of platforms
+          ...(() => {
+            const q = quests.find((x) => x.id === qid), live = Math.max(1, Math.min(26, Math.floor((now - new Date(q?.start_at || now).getTime()) / day)));
+            const ago = status === "pending" ? (k * 5 + 2) * 3600000 : (((n * 37 + k * 11) % live) + 0.3) * day;
+            return { posted_on: new Date(now - ago).toISOString().slice(0, 10), created_at: iso(now - ago + 3600000) };
+          })(),
+          tiktok: "https://www.tiktok.com/@" + uid + "/video/" + (7000 + n), instagram: n % 2 ? "https://www.instagram.com/reel/demo" + n : "",
+          facebook: n % 3 === 0 ? "https://www.facebook.com/reel/" + (9000 + n) : "", threads: n % 5 === 0 ? "https://www.threads.net/@" + uid + "/post/demo" + n : "",
+          youtube: n % 7 === 0 ? "https://www.youtube.com/shorts/demo" + n : "", x: "",
+          status, admin_note: "", reviewed_at: null });
         if (status !== "pending" && status !== "rejected") {
-          const base = 800 + ((n * 7919) % 9000);
-          engagement.push({ id: n * 10, submission_id: id, platform: "tiktok", views: base, likes: Math.round(base / 11), comments: Math.round(base / 70), shares: Math.round(base / 90), saves: Math.round(base / 120), note: "", source: "manual", checked_at: iso(now - day / 2) });
+          const base = 800 + ((n * 7919) % 9000), sub = submissions[submissions.length - 1];
+          [["tiktok", 1], ["instagram", 0.45], ["facebook", 0.3], ["threads", 0.12], ["youtube", 0.35]].forEach(([pf, f], m) => {
+            if (!sub[pf]) return; const v = Math.round(base * f);
+            engagement.push({ id: n * 10 + m, submission_id: id, platform: pf, views: v, likes: Math.round(v / (9 + m)), comments: Math.round(v / 70), shares: Math.round(v / (60 + m * 20)), saves: Math.round(v / 120), note: "", source: "manual", checked_at: iso(now - day / 2) });
+          });
         }
       }
     });
   });
-  return { brands, quests, rewards, profiles, joins, submissions, engagement, conversions, clickCounts, admins: [{ email: "you@example.com" }], session: null, seq: 1000 };
+  return { brands, quests, rewards, profiles, joins, submissions, engagement, conversions, clickCounts, clickLog, admins: [{ email: "you@example.com" }], session: null, seq: 1000 };
 }
 let store = null;
 function db() {
@@ -353,7 +369,7 @@ export const linkFor = (code) => `${location.origin}/r/${code}`;
 export async function trackClick(code, visitor) {
   if (DEMO) {
     const d = db(), j = d.joins.find((x) => x.ref_code === code); if (!j) return null;
-    d.clickCounts[code] = (d.clickCounts[code] || 0) + 1; save();
+    d.clickCounts[code] = (d.clickCounts[code] || 0) + 1; (d.clickLog = d.clickLog || []).push({ ref_code: code, at: new Date().toISOString() }); save();
     const q = d.quests.find((x) => x.id === j.quest_id), b = d.brands.find((x) => x.id === q?.brand_id);
     const url = q?.destination_url || b?.url; if (!url) return null;
     return url + (url.includes("?") ? "&" : "?") + `ref=${code}&utm_source=edencreators&utm_medium=creator&utm_campaign=${q.slug}`;
@@ -508,6 +524,20 @@ export const admin = {
     let added = 0; // some were already counted: add the rest one by one, skipping duplicates
     for (const r of rowsOk) { const { error: e } = await c.from("conversions").insert(r); if (!e) added++; else if (e.code !== "23505") throw new Error(e.message); }
     return added;
+  },
+  // [[epochSeconds, quest_id, opens, signups, purchases], …] per hour
+  async linkEvents(since) {
+    const t0 = since ? new Date(since).getTime() : 0;
+    if (DEMO) {
+      const d = db(), qOf = new Map(d.joins.map((j) => [j.ref_code, j.quest_id])), by = new Map();
+      const add = (atIso, code, k) => { const t = new Date(atIso).getTime(); if (t < t0 || !qOf.has(code)) return; const h = Math.floor(t / 3600000) * 3600, key = h + "|" + qOf.get(code); if (!by.has(key)) by.set(key, [h, qOf.get(code), 0, 0, 0]); by.get(key)[k]++; };
+      (d.clickLog || []).forEach((c) => add(c.at, c.ref_code, 2));
+      d.conversions.forEach((c) => add(c.created_at, c.ref_code, c.event === "purchase" ? 4 : 3));
+      return [...by.values()].sort((a, b) => a[0] - b[0]);
+    }
+    const c = await client();
+    const { data, error } = await c.rpc("admin_link_events", { p_since: since || null });
+    if (error) throw error; return data || [];
   },
   async brandKeys() {
     if (DEMO) return db().brands.map((b) => ({ brand_id: b.id, postback_key: "demo-key-" + b.slug }));
