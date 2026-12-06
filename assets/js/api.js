@@ -20,7 +20,7 @@ const must = ({ data, error }) => { if (error) throw new Error(error.message); r
 /* ======================================================================
    Demo store
    ====================================================================== */
-const DEMO_KEY = "eden_creators_demo_v5";
+const DEMO_KEY = "eden_creators_demo_v7";
 const day = 86400000;
 function seed() {
   const now = Date.now();
@@ -104,10 +104,10 @@ function seed() {
   ];
   const people = [["u1", "Juana D.", "juanadc"], ["u2", "Paolo R.", "paolo.r"], ["u3", "Bea L.", "bealim"], ["u4", "Gab T.", "gabtan"], ["u5", "Miko R.", "mikoramos"], ["u6", "Trina G.", "trinag"]];
   const profiles = people.map(([id, display_name, handle]) => ({ id, email: handle + "@example.com", display_name, handle, tiktok: "@" + handle, instagram: "", facebook: "", youtube: "", threads: "", x: "", city: "Manila", created_at: iso(now - 9 * day) }));
-  profiles.push({ id: "demo-user", email: "you@example.com", display_name: "You", handle: "", tiktok: "", instagram: "", facebook: "", youtube: "", threads: "", x: "", city: "", created_at: iso(now) });
+  profiles.push({ id: "demo-user", email: "you@example.com", display_name: "You", handle: "you.creates", tiktok: "@you.creates", instagram: "", facebook: "", youtube: "", threads: "", x: "", city: "", created_at: iso(now) });
   const joins = [], submissions = [], engagement = [], conversions = [], clickCounts = {}, clickLog = [];
   let n = 0;
-  [["q1", ["u1", "u2", "u3", "u4", "u5", "u6"]], ["q2", ["u2", "u3", "u6"]], ["q3", ["u1", "u4", "u5"]], ["q5", ["u1", "u2"]], ["q6", ["u3", "u5", "u6", "u2"]], ["q7", ["u4", "u1"]], ["q8", ["u6", "u3"]], ["q9", ["u2"]]].forEach(([qid, users]) => {
+  [["q1", ["u1", "u2", "u3", "u4", "u5", "u6"]], ["q2", ["u2", "u3", "u6", "demo-user"]], ["q3", ["u1", "u4", "u5"]], ["q5", ["u1", "u2"]], ["q6", ["u3", "u5", "u6", "u2"]], ["q7", ["u4", "u1", "demo-user"]], ["q8", ["u6", "u3"]], ["q9", ["u2"]]].forEach(([qid, users]) => {
     users.forEach((uid, i) => {
       const ref_code = (qid + uid).replace(/[^a-z0-9]/g, "").slice(0, 8);
       joins.push({ quest_id: qid, user_id: uid, referral_link: "", ref_code, joined_at: iso(now - (8 - i) * day) });
@@ -115,10 +115,12 @@ function seed() {
       // spread this creator's link opens and sign-ups over the past few weeks (demo data)
       const span = Math.max(1, Math.min(28, Math.round((now - new Date(quests.find((x) => x.id === qid)?.start_at || now).getTime()) / day)));
       const at = (k, salt) => iso(now - (((k * 7919 + salt * 104729) % (span * 24)) + 0.5) * 3600000);
-      for (let c = 0; c < Math.round(clicks / 25); c++) conversions.push({ id: conversions.length + 1, ref_code, event: "signup", source: "postback", created_at: at(c + n, 3) });
-      for (let c = 0; c < Math.round(clicks / 140); c++) conversions.push({ id: conversions.length + 1, ref_code, event: "purchase", source: "postback", created_at: at(c + n, 11) });
+      // which platform each open came from (demo mix, different per creator)
+      const pf = (k) => { const r = ((k * 2654435761 + n * 97) >>> 0) % 100, t = 40 + (n * 13) % 30; return r < t ? "tiktok" : r < t + 22 ? "instagram" : r < t + 32 ? "facebook" : r < t + 36 ? "threads" : r < t + 40 ? "youtube" : ""; };
+      for (let c = 0; c < Math.round(clicks / 25); c++) conversions.push({ id: conversions.length + 1, ref_code, event: "signup", source: "postback", platform: pf(c * 3 + 1), created_at: at(c + n, 3) });
+      for (let c = 0; c < Math.round(clicks / 140); c++) conversions.push({ id: conversions.length + 1, ref_code, event: "purchase", source: "postback", platform: pf(c * 5 + 2), created_at: at(c + n, 11) });
       clickCounts[ref_code] = clicks;
-      for (let c = 0; c < clicks; c++) clickLog.push({ ref_code, at: at(c + n * 3, 7) });
+      for (let c = 0; c < clicks; c++) clickLog.push({ ref_code, platform: pf(c), at: at(c + n * 3, 7) });
       const count = 1 + (i % 3);
       for (let k = 0; k < count; k++) {
         n++;
@@ -365,17 +367,20 @@ export async function joinQuest(questId, referral) {
   if (error && !/duplicate key/.test(error.message)) throw new Error(error.message);
 }
 /* Creator links: <site>/r/<code> counts a click, then sends people to the product */
-export const linkFor = (code) => `${location.origin}/r/${code}`;
-export async function trackClick(code, visitor) {
+export const linkFor = (code, platform) => `${location.origin}/r/${code}${platform ? `?p=${platform}` : ""}`;
+const PLATFORM_KEYS = ["tiktok", "instagram", "facebook", "youtube", "threads", "x"];
+const utmFor = (url, code, slug, platform) => url + (url.includes("?") ? "&" : "?") + `ref=${code}&utm_source=${PLATFORM_KEYS.includes(platform) ? platform : "edencreators"}&utm_medium=creator&utm_campaign=${slug}&utm_content=${code}`;
+export async function trackClick(code, visitor, platform) {
+  platform = PLATFORM_KEYS.includes(platform) ? platform : "";
   if (DEMO) {
     const d = db(), j = d.joins.find((x) => x.ref_code === code); if (!j) return null;
-    d.clickCounts[code] = (d.clickCounts[code] || 0) + 1; (d.clickLog = d.clickLog || []).push({ ref_code: code, at: new Date().toISOString() }); save();
+    d.clickCounts[code] = (d.clickCounts[code] || 0) + 1; (d.clickLog = d.clickLog || []).push({ ref_code: code, platform, at: new Date().toISOString() }); save();
     const q = d.quests.find((x) => x.id === j.quest_id), b = d.brands.find((x) => x.id === q?.brand_id);
     const url = q?.destination_url || b?.url; if (!url) return null;
-    return url + (url.includes("?") ? "&" : "?") + `ref=${code}&utm_source=edencreators&utm_medium=creator&utm_campaign=${q.slug}`;
+    return utmFor(url, code, q.slug, platform);
   }
   const c = await client();
-  const { data, error } = await c.rpc("track_click", { p_code: code, p_visitor: visitor || "" });
+  const { data, error } = await c.rpc("track_click", { p_code: code, p_visitor: visitor || "", p_platform: platform });
   if (error) throw error; return data;
 }
 export async function myLinkStats() {
@@ -383,6 +388,19 @@ export async function myLinkStats() {
   if (DEMO) { const d = db(); return d.joins.filter((j) => j.user_id === u.id).map((j) => ({ quest_id: j.quest_id, ref_code: j.ref_code, clicks: d.clickCounts[j.ref_code] || 0, signups: d.conversions.filter((c) => c.ref_code === j.ref_code && c.event === "signup").length })); }
   const c = await client();
   return must(await c.rpc("my_link_stats"));
+}
+// [[quest_id, platform, opens, signups], …] for the signed-in creator
+export async function myLinkPlatforms() {
+  const u = await getUser(); if (!u) return [];
+  if (DEMO) {
+    const d = db(), mine = new Map(d.joins.filter((j) => j.user_id === u.id).map((j) => [j.ref_code, j.quest_id])), by = new Map();
+    const add = (code, pf, k) => { if (!mine.has(code)) return; const key = mine.get(code) + "|" + (pf || ""); if (!by.has(key)) by.set(key, [mine.get(code), pf || "", 0, 0]); by.get(key)[k]++; };
+    (d.clickLog || []).forEach((c) => add(c.ref_code, c.platform, 2));
+    d.conversions.filter((c) => c.event === "signup").forEach((c) => add(c.ref_code, c.platform, 3));
+    return [...by.values()];
+  }
+  const c = await client();
+  const { data, error } = await c.rpc("my_link_platforms"); if (error) throw error; return data || [];
 }
 export async function mySubmissions() {
   const u = await getUser(); if (!u) return [];
@@ -525,14 +543,14 @@ export const admin = {
     for (const r of rowsOk) { const { error: e } = await c.from("conversions").insert(r); if (!e) added++; else if (e.code !== "23505") throw new Error(e.message); }
     return added;
   },
-  // [[epochSeconds, quest_id, opens, signups, purchases], …] per hour
+  // [[epochSeconds, quest_id, platform, opens, signups, purchases], …] per hour
   async linkEvents(since) {
     const t0 = since ? new Date(since).getTime() : 0;
     if (DEMO) {
       const d = db(), qOf = new Map(d.joins.map((j) => [j.ref_code, j.quest_id])), by = new Map();
-      const add = (atIso, code, k) => { const t = new Date(atIso).getTime(); if (t < t0 || !qOf.has(code)) return; const h = Math.floor(t / 3600000) * 3600, key = h + "|" + qOf.get(code); if (!by.has(key)) by.set(key, [h, qOf.get(code), 0, 0, 0]); by.get(key)[k]++; };
-      (d.clickLog || []).forEach((c) => add(c.at, c.ref_code, 2));
-      d.conversions.forEach((c) => add(c.created_at, c.ref_code, c.event === "purchase" ? 4 : 3));
+      const add = (atIso, code, pf, k) => { const t = new Date(atIso).getTime(); if (t < t0 || !qOf.has(code)) return; const h = Math.floor(t / 3600000) * 3600, key = h + "|" + qOf.get(code) + "|" + (pf || ""); if (!by.has(key)) by.set(key, [h, qOf.get(code), pf || "", 0, 0, 0]); by.get(key)[k]++; };
+      (d.clickLog || []).forEach((c) => add(c.at, c.ref_code, c.platform, 3));
+      d.conversions.forEach((c) => add(c.created_at, c.ref_code, c.platform, c.event === "purchase" ? 5 : 4));
       return [...by.values()].sort((a, b) => a[0] - b[0]);
     }
     const c = await client();

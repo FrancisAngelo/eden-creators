@@ -1,3 +1,4 @@
+import { PLATFORM_COLORS as PF_COLORS } from "./charts.js";
 import { getQuest, leaderboard, publicSubmissions, myJoins, joinQuest, submitVideo, mySubmissions, questStatus, rewardsSummary, payouts, PLATFORMS, linkFor, myLinkStats } from "./api.js";
 import { TIMEZONE } from "./config.js";
 import { $, $$, esc, safeUrl, num, money, compact, fmtDate, fmtWhen, timeLeft, startsIn, brandDot, mountHeader, openSignIn, toast, REWARD_TYPES, rankLabel, rewardHeadline, coverFor } from "./ui.js";
@@ -163,6 +164,8 @@ function linkHTML() {
   return `<section class="q-sec" id="mylink"><h2>Your creator link</h2>
     <p class="intro">Put this link in your bio or caption. We count everyone who opens it and signs up, so you get credit for the people your video brings in.</p>
     <div class="linkbox"><input id="my-link" readonly value="Loading…" aria-label="Your creator link"><button class="btn btn-sm" type="button" id="copy-link">Copy link</button></div>
+    <p class="faint small" style="margin-top:14px">Posting on more than one app? Use each app's own link so you can see where your sign-ups come from.</p>
+    <div class="pf-links" id="pf-links"></div>
     <div class="link-stats"><span><b id="ls-clicks">–</b> link opens</span><span><b id="ls-signups">–</b> sign-ups</span></div>
   </section>`;
 }
@@ -171,7 +174,11 @@ async function loadLink() {
     const st = (await myLinkStats()).find((x) => x.quest_id === Q.id); if (!st) return;
     const url = linkFor(st.ref_code), inp = $("#my-link"); if (!inp) return;
     inp.value = url; $("#ls-clicks").textContent = num(st.clicks); $("#ls-signups").textContent = num(st.signups);
-    $("#copy-link").onclick = async () => { try { await navigator.clipboard.writeText(url); toast("Link copied"); } catch (e) { inp.select(); document.execCommand("copy"); toast("Link copied"); } };
+    const copy = async (u, label) => { try { await navigator.clipboard.writeText(u); } catch (e) { inp.value = u; inp.select(); document.execCommand("copy"); inp.value = url; } toast(label + " copied"); };
+    $("#copy-link").onclick = () => copy(url, "Link");
+    const pfs = PLATFORMS.filter(([k]) => !(Q.platforms || []).length || Q.platforms.includes(k));
+    $("#pf-links").innerHTML = pfs.map(([k, l]) => `<button type="button" data-pf="${esc(k)}"><i style="background:${PF_COLORS[k]}"></i>Copy ${esc(l)} link</button>`).join("");
+    $$("#pf-links [data-pf]").forEach((b) => (b.onclick = () => copy(linkFor(st.ref_code, b.dataset.pf), PLATFORMS.find(([k]) => k === b.dataset.pf)[1] + " link")));
   } catch (e) { console.error(e); }
 }
 async function onJoin() {

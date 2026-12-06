@@ -161,25 +161,3 @@ create view public.quest_leaderboard as
   left join public.profiles p on p.id = t.user_id;
 grant select on public.quest_leaderboard to anon, authenticated;
 
--- Admin charts: link opens and conversions per hour per campaign, as one JSON value
--- (one value instead of rows, so the API's row limit never cuts it short)
-create or replace function public.admin_link_events(p_since timestamptz default null) returns jsonb
-language plpgsql security definer set search_path = public stable as $$
-declare out jsonb;
-begin
-  if not public.is_admin() then raise exception 'Admins only'; end if;
-  with ev as (
-    select date_trunc('hour', c.clicked_at) as h, j.quest_id, 1 as clicks, 0 as signups, 0 as purchases
-    from public.link_clicks c join public.quest_joins j on j.ref_code = c.ref_code
-    where p_since is null or c.clicked_at >= p_since
-    union all
-    select date_trunc('hour', v.created_at), j.quest_id, 0, (v.event = 'signup')::int, (v.event = 'purchase')::int
-    from public.conversions v join public.quest_joins j on j.ref_code = v.ref_code
-    where p_since is null or v.created_at >= p_since
-  )
-  select coalesce(jsonb_agg(jsonb_build_array(extract(epoch from h)::bigint, quest_id, c, s, p) order by h), '[]'::jsonb) into out
-  from (select h, quest_id, sum(clicks) c, sum(signups) s, sum(purchases) p from ev group by h, quest_id) t;
-  return out;
-end $$;
-revoke all on function public.admin_link_events(timestamptz) from public;
-grant execute on function public.admin_link_events(timestamptz) to authenticated;

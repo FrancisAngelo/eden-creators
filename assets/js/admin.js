@@ -17,7 +17,7 @@ function oddEng(list) {
   return [...out];
 }
 const engTotal = (list) => (list || []).reduce((a, e) => a + METRICS.reduce((x, k) => x + (Number(e[k]) || 0), 0), 0);
-const TABS = [["overview", "Overview"], ["review", "Review videos"], ["quests", "Campaigns"], ["engagement", "Engagement"], ["signups", "Sign-ups"], ["payouts", "Payouts"], ["brands", "Brands"], ["creators", "Creators"], ["team", "Team"]];
+const TABS = [["overview", "Overview"], ["insights", "What's working"], ["review", "Review videos"], ["quests", "Campaigns"], ["engagement", "Engagement"], ["signups", "Sign-ups"], ["payouts", "Payouts"], ["brands", "Brands"], ["creators", "Creators"], ["team", "Team"]];
 let S = { tab: "overview", brands: [], quests: [], subs: [], creators: [], joins: [], links: [], editQuest: null, review: { quest: "", status: "pending", q: "", ads: false }, engQuest: "", payQuest: "", sigQuest: "", ov: { period: "week", quest: "", brand: "", metric: "engagement" }, events: null };
 const linkRow = (questId, userId) => S.links.find((l) => l.quest_id === questId && l.user_id === userId) || { clicks: 0, signups: 0, purchases: 0, ref_code: "" };
 const questSignups = (questId) => S.links.filter((l) => l.quest_id === questId).reduce((a, l) => a + Number(l.signups || 0), 0);
@@ -59,7 +59,7 @@ function show(tab) {
   S.tab = TABS.some(([k]) => k === tab) ? tab : "overview";
   $$(".a-tabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === S.tab));
   try { history.replaceState(null, "", "#" + S.tab); } catch (e) {}
-  ({ overview, review, quests, engagement, signups, payoutsTab, brands, creators, team })[S.tab === "payouts" ? "payoutsTab" : S.tab]();
+  ({ overview, insights, review, quests, engagement, signups, payoutsTab, brands, creators, team })[S.tab === "payouts" ? "payoutsTab" : S.tab]();
 }
 const questName = (id) => (S.quests.find((q) => q.id === id) || {}).title || "Unknown campaign";
 const qOptions = (sel, all) => (all ? `<option value="">All campaigns</option>` : "") + S.quests.map((q) => `<option value="${esc(q.id)}" ${q.id === sel ? "selected" : ""}>${esc(q.brand?.name || "")}: ${esc(q.title)}${q.published ? "" : " (draft)"}</option>`).join("");
@@ -99,6 +99,100 @@ const latestByPlatform = (list) => { const m = new Map(); (list || []).forEach((
 const OV_METRICS = [["engagement", "Engagement"], ["views", "Views"], ["likes", "Likes"], ["comments", "Comments"], ["shares", "Shares"], ["saves", "Saves"]];
 const metricOf = (e, m) => (m === "engagement" ? METRICS.reduce((a, k) => a + (Number(e[k]) || 0), 0) : Number(e[m]) || 0);
 
+// One filter row shared by Overview and What's working
+function filterBarHTML(periodName) {
+  const f = S.ov;
+  return `<div class="toolbar ov-bar">
+    <div class="seg-a" role="group" aria-label="Time range">${PERIODS.map(([k, l]) => `<button type="button" data-p="${k}" aria-pressed="${f.period === k}">${l}</button>`).join("")}</div>
+    <select id="ov-brand" aria-label="Brand"><option value="">All brands</option>${S.brands.map((b) => `<option value="${esc(b.id)}" ${f.brand === b.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select>
+    <select id="ov-q" aria-label="Campaign"><option value="">All campaigns</option>${S.quests.filter((q) => !f.brand || q.brand_id === f.brand).map((q) => `<option value="${esc(q.id)}" ${f.quest === q.id ? "selected" : ""}>${esc(q.title)}</option>`).join("")}</select>
+    <span class="grow"></span><span class="faint small">Showing ${esc(periodName)} · Philippine time</span>
+  </div>`;
+}
+function bindFilterBar(rerender) {
+  const f = S.ov;
+  $$(".ov-bar [data-p]").forEach((b) => (b.onclick = () => { f.period = b.dataset.p; rerender(); }));
+  $("#ov-brand").onchange = (e) => { f.brand = e.target.value; if (f.quest && f.brand && S.quests.find((q) => q.id === f.quest)?.brand_id !== f.brand) f.quest = ""; rerender(); };
+  $("#ov-q").onchange = (e) => { f.quest = e.target.value; rerender(); };
+}
+const PERIOD_NAMES = { today: "today", week: "the last 7 days", month: "the last 30 days", all: "all time" };
+const pct = (a, b, d = 1) => (b ? ((a / b) * 100).toFixed(d) + "%" : "–");
+
+/* ---------------- What's working ---------------- */
+async function insights() {
+  if (!S.events) { $("#panel").innerHTML = '<div class="empty">Loading…</div>'; try { S.events = await admin.linkEvents(null); } catch (e) { console.error(e); S.events = []; } }
+  const f = S.ov, r = periodRange(f.period);
+  const inQ = (qid) => { const q = S.quests.find((x) => x.id === qid); return q && (!f.quest || q.id === f.quest) && (!f.brand || q.brand_id === f.brand); };
+  const inR = (t) => { t = +new Date(t); return t >= r.start && t < r.end; };
+  const ok = S.subs.filter((x) => (x.status === "approved" || x.status === "featured") && inQ(x.quest_id) && inR(x.created_at));
+  const ev = (S.events || []).filter((e) => inQ(e[1]) && inR(e[0] * 1000));
+  const vEng = (x) => latestByPlatform(x.engagement).reduce((a, e) => a + metricOf(e, "engagement"), 0);
+  const vViews = (x) => latestByPlatform(x.engagement).reduce((a, e) => a + (Number(e.views) || 0), 0);
+
+  // platforms
+  const P = new Map(PLATFORMS.map(([k, l]) => [k, { key: k, name: l, videos: 0, eng: 0, views: 0, opens: 0, signups: 0 }]));
+  ok.forEach((x) => { PLATFORMS.forEach(([k]) => { if (x[k]) P.get(k).videos++; }); latestByPlatform(x.engagement).forEach((e) => { const p = P.get(e.platform); if (p) { p.eng += metricOf(e, "engagement"); p.views += Number(e.views) || 0; } }); });
+  let mainOpens = 0, mainSign = 0;
+  ev.forEach((e) => { const p = P.get(e[2]); if (p) { p.opens += e[3]; p.signups += e[4]; } else { mainOpens += e[3]; mainSign += e[4]; } });
+  const plats = PLATFORMS.map(([k]) => P.get(k)).filter((p) => p.videos || p.eng || p.opens);
+  // weekdays (by posting day)
+  const WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], wd = WD.map(() => ({ n: 0, eng: 0 }));
+  ok.forEach((x) => { if (!x.posted_on) return; const d = (new Date(x.posted_on + "T00:00:00Z").getUTCDay() + 6) % 7; wd[d].n++; wd[d].eng += vEng(x); });
+  // campaigns
+  const camps = S.quests.filter((q) => inQ(q.id)).map((q) => {
+    const v = ok.filter((x) => x.quest_id === q.id), e = ev.filter((x) => x[1] === q.id), cash = rewardsSummary(q.rewards).cash;
+    const o = e.reduce((a, x) => a + x[3], 0), sg = e.reduce((a, x) => a + x[4], 0);
+    return { q, videos: v.length, eng: v.reduce((a, x) => a + vEng(x), 0), opens: o, signups: sg, cash };
+  }).filter((c) => c.videos || c.opens);
+  // creators (videos in range; link numbers all time)
+  const byC = new Map();
+  ok.forEach((x) => { if (!byC.has(x.user_id)) byC.set(x.user_id, { p: x.profile || {}, videos: 0, eng: 0 }); const c = byC.get(x.user_id); c.videos++; c.eng += vEng(x); });
+  S.links.filter((l) => inQ(l.quest_id)).forEach((l) => { const c = byC.get(l.user_id); if (c) { c.opens = (c.opens || 0) + Number(l.clicks || 0); c.signups = (c.signups || 0) + Number(l.signups || 0); } });
+  const creators = [...byC.values()].sort((a, b) => (b.signups || 0) - (a.signups || 0) || b.eng - a.eng).slice(0, 10);
+  const top = [...ok].map((x) => ({ x, eng: vEng(x), views: vViews(x) })).sort((a, b) => b.eng - a.eng).slice(0, 10);
+
+  // takeaways
+  const tk = [];
+  const bestP = plats.filter((p) => p.videos).sort((a, b) => b.eng / b.videos - a.eng / a.videos)[0];
+  if (bestP) tk.push(`<b>${esc(bestP.name)}</b> gets the most engagement per video (${compactNum(bestP.eng / bestP.videos)} on average).`);
+  const convP = plats.filter((p) => p.opens >= 30).sort((a, b) => b.signups / b.opens - a.signups / a.opens)[0];
+  if (convP) tk.push(`Link opens from <b>${esc(convP.name)}</b> turn into sign-ups most often (${pct(convP.signups, convP.opens)}).`);
+  const bestD = wd.map((d, i) => ({ ...d, i })).filter((d) => d.n >= 2).sort((a, b) => b.eng / b.n - a.eng / a.n)[0];
+  if (bestD) tk.push(`Videos posted on <b>${WD[bestD.i]}</b> do best (${compactNum(bestD.eng / bestD.n)} engagement per video).`);
+  const bestC = camps.filter((c) => c.videos).sort((a, b) => b.signups / b.videos - a.signups / a.videos)[0];
+  if (bestC && bestC.signups) tk.push(`<b>${esc(bestC.q.title)}</b> brings the most sign-ups per video (${(bestC.signups / bestC.videos).toFixed(1)}).`);
+
+  $("#panel").innerHTML = `${filterBarHTML(PERIOD_NAMES[f.period])}
+  <section class="card"><h2>What's working</h2><p class="hint">Approved videos sent in this range, and link opens and sign-ups in this range.</p>
+    ${tk.length ? `<ul class="takeaways">${tk.map((t) => `<li>${t}</li>`).join("")}</ul>` : '<p class="faint">Not enough approved videos in this range yet. Try a longer range.</p>'}</section>
+  <div class="ch-grid two">
+    <section class="card"><h2>Engagement per video, by platform</h2><p class="hint">Average latest engagement on each approved video.</p><div id="in-plat"></div></section>
+    <section class="card"><h2>Best day to post</h2><p class="hint">Average engagement per video, by the day it was posted.</p><div class="chart" id="in-day"></div></section>
+  </div>
+  <section class="card"><h2>Platforms compared</h2><p class="hint">Interaction rate = likes, comments, shares, and saves as a share of views. Sign-ups come from platform links creators shared.</p>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Platform</th><th class="r">Videos</th><th class="r">Engagement per video</th><th class="r">Interaction rate</th><th class="r">Link opens</th><th class="r">Sign-ups</th><th class="r">Sign-up rate</th></tr></thead><tbody>
+    ${plats.map((p) => `<tr><td><span class="lg-key" style="background:${PLATFORM_COLORS[p.key]}"></span>${esc(p.name)}</td><td class="r">${num(p.videos)}</td><td class="r">${p.videos ? num(Math.round(p.eng / p.videos)) : "–"}</td><td class="r">${pct(p.eng - p.views, p.views)}</td><td class="r">${num(p.opens)}</td><td class="r">${num(p.signups)}</td><td class="r">${pct(p.signups, p.opens)}</td></tr>`).join("")}
+    ${mainOpens || mainSign ? `<tr><td><span class="lg-key" style="background:#8a8a8a"></span>Main link (no platform)</td><td class="r">–</td><td class="r">–</td><td class="r">–</td><td class="r">${num(mainOpens)}</td><td class="r">${num(mainSign)}</td><td class="r">${pct(mainSign, mainOpens)}</td></tr>` : ""}
+    ${plats.length || mainOpens ? "" : '<tr><td colspan="7" class="faint">No data in this range.</td></tr>'}
+    </tbody></table></div></section>
+  <section class="card"><h2>Top videos</h2><p class="hint">Highest engagement in this range. Use these as examples in your next brief.</p>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Video</th><th>Creator</th><th>Campaign</th><th>On</th><th class="r">Views</th><th class="r">Interaction rate</th><th class="r">Engagement</th></tr></thead><tbody>
+    ${top.map(({ x, eng, views }) => { const q = S.quests.find((y) => y.id === x.quest_id) || {}; const on = PLATFORMS.filter(([k]) => x[k]); return `<tr><td><b>${esc(x.title || "Untitled")}</b>${x.status === "featured" ? ' <span class="pill featured">Featured</span>' : ""}${x.ad_permission ? ' <span class="pill approved">Ad OK</span>' : ""}</td><td class="small">${esc(x.profile?.display_name || "Creator")}</td><td class="small">${esc(q.title || "")}</td><td class="small">${on.map(([k, l]) => `<a href="${esc(safeUrl(x[k]))}" target="_blank" rel="noopener">${esc(l)}</a>`).join(" ")}</td><td class="r">${num(views)}</td><td class="r">${pct(eng - views, views)}</td><td class="r"><b>${num(eng)}</b></td></tr>`; }).join("") || '<tr><td colspan="7" class="faint">No approved videos in this range.</td></tr>'}
+    </tbody></table></div></section>
+  <section class="card"><h2>Campaigns compared</h2><p class="hint">Sign-ups per approved video, and cost per sign-up from the full cash budget.</p>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Campaign</th><th class="r">Videos</th><th class="r">Engagement per video</th><th class="r">Sign-ups</th><th class="r">Per video</th><th class="r">Cost per sign-up</th></tr></thead><tbody>
+      ${camps.sort((a, b) => b.signups - a.signups).map((c) => `<tr><td><b>${esc(c.q.title)}</b><div class="faint small">${esc(c.q.brand?.name || "")}</div></td><td class="r">${num(c.videos)}</td><td class="r">${c.videos ? num(Math.round(c.eng / c.videos)) : "–"}</td><td class="r">${num(c.signups)}</td><td class="r">${c.videos ? (c.signups / c.videos).toFixed(1) : "–"}</td><td class="r">${c.signups && c.cash ? money(c.cash / c.signups) : "–"}</td></tr>`).join("") || '<tr><td colspan="6" class="faint">No campaigns with activity in this range.</td></tr>'}
+      </tbody></table></div></section>
+  <section class="card"><h2>Top creators</h2><p class="hint">Videos and engagement in this range; link opens and sign-ups are all-time.</p>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Creator</th><th class="r">Videos</th><th class="r">Engagement</th><th class="r">Sign-ups</th><th class="r">Sign-up rate</th></tr></thead><tbody>
+      ${creators.map((c) => `<tr><td><b>${esc(c.p.display_name || "Creator")}</b><div class="faint small">${esc(c.p.handle ? "@" + c.p.handle : c.p.email || "")}</div></td><td class="r">${num(c.videos)}</td><td class="r">${num(c.eng)}</td><td class="r">${num(c.signups || 0)}</td><td class="r">${pct(c.signups || 0, c.opens || 0)}</td></tr>`).join("") || '<tr><td colspan="5" class="faint">No approved videos in this range.</td></tr>'}
+      </tbody></table></div></section>`;
+  const pi = plats.filter((p) => p.videos).map((p) => ({ name: p.name, color: PLATFORM_COLORS[p.key], value: Math.round(p.eng / p.videos), detail: [{ value: num(p.videos), name: "videos" }, { value: pct(p.eng - p.views, p.views), name: "interaction rate" }] })).sort((a, b) => b.value - a.value);
+  if (pi.length) barList($("#in-plat"), { title: "Engagement per video by platform", unit: "per video", items: pi }); else $("#in-plat").innerHTML = '<p class="faint">No approved videos in this range.</p>';
+  columnChart($("#in-day"), { title: "Average engagement per video by posting day", labels: WD, tips: wd.map((d, i) => `${["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][i]} · ${d.n} video${d.n === 1 ? "" : "s"}`), values: wd.map((d) => (d.n ? Math.round(d.eng / d.n) : 0)), color: SINGLE, unit: "per video" });
+  bindFilterBar(insights);
+}
+
 async function overview() {
   if (!S.events) { $("#panel").innerHTML = '<div class="empty">Loading…</div>'; try { S.events = await admin.linkEvents(null); } catch (e) { console.error(e); S.events = []; } }
   const f = S.ov, r = periodRange(f.period), B = buckets(r);
@@ -108,11 +202,11 @@ async function overview() {
   const ok = subs.filter((x) => x.status === "approved" || x.status === "featured");
   const joins = S.joins.filter((x) => inQ(x.quest_id) && inR(x.joined_at));
   const ev = (S.events || []).filter((e) => inQ(e[1]) && inR(e[0] * 1000));
-  const opens = ev.reduce((a, e) => a + e[2], 0), signups = ev.reduce((a, e) => a + e[3], 0), buys = ev.reduce((a, e) => a + e[4], 0);
+  const opens = ev.reduce((a, e) => a + e[3], 0), signups = ev.reduce((a, e) => a + e[4], 0), buys = ev.reduce((a, e) => a + e[5], 0);
   const pending = S.subs.filter((x) => x.status === "pending" && inQ(x.quest_id)).length;
   // per-bucket series
   const z = () => B.map(() => 0), sSign = z(), sOpen = z(), sVid = z();
-  ev.forEach((e) => { const b = bucketOf(r, e[0] * 1000); if (b >= 0) { sOpen[b] += e[2]; sSign[b] += e[3]; } });
+  ev.forEach((e) => { const b = bucketOf(r, e[0] * 1000); if (b >= 0) { sOpen[b] += e[3]; sSign[b] += e[4]; } });
   subs.forEach((x) => { const b = bucketOf(r, +new Date(x.created_at)); if (b >= 0) sVid[b]++; });
   // social: latest numbers per platform on approved videos sent in this period
   const plat = new Map(PLATFORMS.map(([k, l]) => [k, { key: k, name: l, videos: 0, views: 0, likes: 0, comments: 0, shares: 0, saves: 0, engagement: 0, series: z() }]));
@@ -131,12 +225,7 @@ async function overview() {
   const cash = live.reduce((a, q) => a + rewardsSummary(q.rewards).cash, 0);
 
   $("#panel").innerHTML = `
-  <div class="toolbar ov-bar">
-    <div class="seg-a" role="group" aria-label="Time range">${PERIODS.map(([k, l]) => `<button type="button" data-p="${k}" aria-pressed="${f.period === k}">${l}</button>`).join("")}</div>
-    <select id="ov-brand" aria-label="Brand"><option value="">All brands</option>${S.brands.map((b) => `<option value="${esc(b.id)}" ${f.brand === b.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select>
-    <select id="ov-q" aria-label="Campaign"><option value="">All campaigns</option>${S.quests.filter((q) => !f.brand || q.brand_id === f.brand).map((q) => `<option value="${esc(q.id)}" ${f.quest === q.id ? "selected" : ""}>${esc(q.title)}</option>`).join("")}</select>
-    <span class="grow"></span><span class="faint small">Showing ${esc(periodName)} · Philippine time</span>
-  </div>
+  ${filterBarHTML(periodName)}
   <div class="tiles">
     <div class="tile"><div class="l">Sign-ups</div><div class="v">${num(signups)}</div><div class="s">${opens ? ((signups / opens) * 100).toFixed(1) + "% of link opens" : "No link opens yet"}</div></div>
     <div class="tile"><div class="l">Link opens</div><div class="v">${num(opens)}</div><div class="s">${num(buys)} purchases</div></div>
@@ -184,9 +273,7 @@ async function overview() {
     $("#soc-legend").innerHTML = shown.map((p) => `<span><i style="background:${PLATFORM_COLORS[p.key]}"></i>${esc(p.name)}</span>`).join("");
     lineChart($("#ch-plat-t"), { title: `${mLabel} over time by platform`, labels, tips, series: shown.map((p) => ({ name: p.name, color: PLATFORM_COLORS[p.key], values: p.series })) });
   }
-  $$(".ov-bar [data-p]").forEach((b) => (b.onclick = () => { f.period = b.dataset.p; overview(); }));
-  $("#ov-brand").onchange = (e) => { f.brand = e.target.value; if (f.quest && S.quests.find((q) => q.id === f.quest)?.brand_id !== f.brand && f.brand) f.quest = ""; overview(); };
-  $("#ov-q").onchange = (e) => { f.quest = e.target.value; overview(); };
+  bindFilterBar(overview);
   $("#ov-metric").onchange = (e) => { f.metric = e.target.value; overview(); };
 }
 
@@ -433,6 +520,17 @@ async function signups() {
   <section class="card"><h2>Add sign-ups from a sheet</h2><p class="hint">For products that can't report sign-ups automatically yet. One line each: link code, then either the user's ID (counted once, duplicates skipped) or a number of sign-ups. Add "purchase" at the end for purchases.</p>
     <textarea id="sg-paste" class="input" rows="5" placeholder="${esc(rows[0]?.l.ref_code || "a1b2c3d4")}, user_8812&#10;${esc(rows[1]?.l.ref_code || "e5f6a7b8")}, 12"></textarea>
     <div style="display:flex;gap:12px;align-items:center;margin-top:10px"><button class="btn btn-ghost" id="sg-import" type="button">Add sign-ups</button><span class="msg" id="sg-msg"></span></div></section>
+  <section class="card"><h2>UTM link builder</h2>
+    <p class="hint">Creator links already add UTM tags on their own: <code>utm_source</code> = the app the link was shared on (or edencreators), <code>utm_medium=creator</code>, <code>utm_campaign</code> = the campaign, <code>utm_content</code> = the creator's code. Use this for the team's own links: brand posts, ads, partners, emails.</p>
+    <div class="utm-grid">
+      <div class="field"><label for="u-url">Page link</label><input id="u-url" class="input" type="url" placeholder="https://onnit.ai/signup" value="${esc(q?.destination_url || brand?.url || "")}"></div>
+      <div class="field"><label for="u-src">Source</label><input id="u-src" class="input" list="u-src-list" placeholder="facebook"><datalist id="u-src-list">${["facebook", "instagram", "tiktok", "youtube", "threads", "x", "google", "newsletter", "partner"].map((x) => `<option value="${x}">`).join("")}</datalist></div>
+      <div class="field"><label for="u-med">Medium</label><input id="u-med" class="input" list="u-med-list" placeholder="social"><datalist id="u-med-list">${["social", "paid_social", "creator", "email", "referral", "cpc", "community"].map((x) => `<option value="${x}">`).join("")}</datalist></div>
+      <div class="field"><label for="u-camp">Campaign</label><input id="u-camp" class="input" placeholder="december-launch" value="${esc(q?.slug || "")}"></div>
+      <div class="field"><label for="u-cont">Content (optional)</label><input id="u-cont" class="input" placeholder="reel-1"></div>
+    </div>
+    <div class="linkbox" style="max-width:none;margin-top:6px"><input id="u-out" readonly aria-label="Tracking link" placeholder="Fill in a page link, source, and medium"><button class="btn btn-sm" type="button" id="u-copy">Copy link</button></div>
+    <p class="msg" id="u-msg"></p></section>
   ${brand ? `<section class="card"><h2>Connect ${esc(brand.name)}</h2>
     <p class="hint">Creator links send people to the product with <code>?ref=CODE</code> in the address. Save that code when someone signs up, then have the product's server report it once. Keep the key private: it's only for the product's server, never its website code.</p>
     <div class="field"><label>Secret key for ${esc(brand.name)}</label><input class="input" readonly value="${esc(key || "Run supabase/tracking.sql to create keys")}"></div>
@@ -440,8 +538,8 @@ async function signups() {
 apikey: ${esc(SUPABASE_ANON_KEY || "PUBLISHABLE_KEY")}
 Content-Type: application/json
 
-{ "p_key": "${esc(key || "SECRET_KEY")}", "p_ref": "CODE_FROM_URL", "p_event": "signup", "p_external_id": "THE_USER_ID" }</pre>
-    <p class="hint">Use <code>"p_event": "purchase"</code> and <code>"p_amount"</code> for paid upgrades. The same user ID is only counted once per brand.</p></section>` : ""}`;
+{ "p_key": "${esc(key || "SECRET_KEY")}", "p_ref": "CODE_FROM_URL", "p_event": "signup", "p_external_id": "THE_USER_ID", "p_platform": "UTM_SOURCE_FROM_URL" }</pre>
+    <p class="hint">Use <code>"p_event": "purchase"</code> and <code>"p_amount"</code> for paid upgrades. The same user ID is only counted once per brand. Send <code>"p_platform"</code> (the <code>utm_source</code> the visitor arrived with) so sign-ups show up by platform.</p></section>` : ""}`;
   $("#sg-q").onchange = (e) => { S.sigQuest = e.target.value; signups(); };
   $("#sg-csv").onclick = () => csv([["Creator", "Email", "Link code", "Opens", "Sign-ups", "Purchases", "Approved videos", "Engagement"], ...rows.map((r) => [r.p.display_name, r.p.email, r.l.ref_code, r.l.clicks, r.l.signups, r.l.purchases || 0, r.videos, r.eng])], `signups-${q?.slug || "campaign"}.csv`);
   $("#sg-import").onclick = async () => {
@@ -456,6 +554,22 @@ Content-Type: application/json
     try { const n = await admin.addConversions(out); await load(); signups(); toast(`Added ${n}${missed.length ? `, ${missed.length} codes not found` : ""}`); }
     catch (e) { msg.className = "msg err"; msg.textContent = "Couldn't add: " + e.message; }
   };
+  const slug = (v) => v.trim().toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9._-]/g, "");
+  const build = () => {
+    const out = $("#u-out"), msg = $("#u-msg"), raw = $("#u-url").value.trim();
+    const src = slug($("#u-src").value), med = slug($("#u-med").value), camp = slug($("#u-camp").value), cont = slug($("#u-cont").value);
+    out.value = ""; msg.textContent = "";
+    if (!raw) return;
+    let u; try { u = new URL(raw); if (!/^https?:$/.test(u.protocol)) throw 0; } catch (e) { msg.className = "msg err"; msg.textContent = "Use a full link starting with https://"; return; }
+    if (!src || !med) return;
+    ["utm_source", "utm_medium", "utm_campaign", "utm_content"].forEach((k) => u.searchParams.delete(k));
+    u.searchParams.set("utm_source", src); u.searchParams.set("utm_medium", med);
+    if (camp) u.searchParams.set("utm_campaign", camp); if (cont) u.searchParams.set("utm_content", cont);
+    out.value = u.toString();
+  };
+  ["u-url", "u-src", "u-med", "u-camp", "u-cont"].forEach((id) => $("#" + id).addEventListener("input", build));
+  build();
+  $("#u-copy").onclick = async () => { const v = $("#u-out").value; if (!v) { $("#u-msg").className = "msg err"; $("#u-msg").textContent = "Add a page link, source, and medium first."; return; } try { await navigator.clipboard.writeText(v); } catch (e) { $("#u-out").select(); document.execCommand("copy"); } toast("Link copied"); };
 }
 
 /* ---------------- Payouts ---------------- */
