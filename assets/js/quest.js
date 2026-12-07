@@ -274,7 +274,7 @@ function faqHTML() {
     ...(t.has("bounty") ? [["How does pay per video work?", `Every approved video earns ${money(rs.find((r) => r.type === "bounty").amount)}${rs.find((r) => r.type === "bounty").quantity ? `, first come first served, until ${num(rs.find((r) => r.type === "bounty").quantity)} videos are paid across the campaign` : ""}${PER() ? `. Each creator can be paid for up to ${num(PER())} videos` : ""}${rs.find((r) => r.type === "bounty").quantity || PER() ? ". After that, approved videos still count toward the top prizes" : ""}. Low-effort or off-brief videos aren't approved.`]] : []),
     ...(t.has("commission") ? [["How does the commission work?", `You earn ${Number(rs.find((r) => r.type === "commission").amount)}% on eligible payments from people who join through your creator link.`]] : []),
     ...(t.has("picked") ? [["How do the bonus prizes work?", rs.filter((r) => r.type === "picked").map((r) => `${r.title || "Bonus prize"}: ${r.description || "picked by the team"}`).join(" ")]] : []),
-    ...(HT() ? [["Do I need to submit my videos?", `No. Post with ${TAG() || "the campaign hashtag"} from an account in your Grove profile and we'll find it. Videos show up under How to join once we've added them, usually within a day.`]] : []),
+    ...(HT() ? [["Do I need to submit my videos?", `No. Post with ${TAG() || "the campaign hashtag"} from an account in your Grove profile and we'll find it. Finding and checking new videos takes up to 24 hours, so yours will show up under How to join and on the leaderboard within a day of posting.`]] : []),
     ["If I post the same video on several platforms, does it count more than once?", "No, it counts as one entry. Views and engagement from every platform are added together, so cross-posting still helps your total."],
     ["How do you check my numbers?", "We review your public posts on every platform you submitted. Keep your videos public until winners are announced. The team may message you to confirm your numbers."],
     ["When and how do I get my reward?", "After the campaign ends, the team checks the final numbers and contacts winners by email to arrange the reward."],
@@ -371,6 +371,7 @@ function postHTML(st) {
       <li>Make sure to <b>post from an account in your profile</b> so we can match the video to you.</li>
       <li>Make sure to <b>keep the post public</b>. We check for new videos every day.</li>
     </ol>
+    <div class="cheer wait-note"><strong>Posted already? Give it up to 24 hours.</strong> We collect and check new videos once a day, so yours can take up to 24 hours to appear here and on the leaderboard. No need to message us. It will show up once we have checked it.</div>
     ${JOINED ? `<div class="accts"><h3>Your accounts</h3>${accts ? `<ul>${accts}</ul>` : '<p class="muted small">No accounts yet.</p>'}<a class="btn btn-ghost btn-sm" href="me.html#profile">Edit profile</a></div>`
       : `<div class="empty" style="margin-top:20px">${st === "ended" ? "This campaign has ended." : "Join the campaign first, so your videos count here."}${!USER ? `<br><button class="btn btn-sm" type="button" data-signin data-next="${esc(location.pathname + location.search)}" style="margin-top:14px">Sign in to join</button>` : st !== "ended" ? '<br><button class="btn btn-sm" type="button" id="join-btn-2" style="margin-top:14px">Join this campaign</button>' : ""}</div>`}
     ${JOINED ? `<section class="q-sec found"><h3>Videos we've found for you</h3><div class="mine" id="mine-list" style="margin-top:12px"></div></section>` : ""}`;
@@ -452,6 +453,6 @@ async function loadMine() {
     const eng = (s.engagement || []).reduce((a, e) => a + ["views", "likes", "comments", "shares", "saves"].reduce((x, k) => x + (Number(e[k]) || 0), 0), 0);
     return `<div class="mine-sub"><span><b>${esc(s.title)}</b><br><span class="faint small">Sent ${esc(fmtDate(s.created_at))}${s.admin_note && s.status === "rejected" ? " · " + esc(s.admin_note) : ""}</span></span>
       <span class="small">${eng ? num(eng) + " engagement" : ""}</span><span class="pill ${esc(s.status)}">${{ pending: "In review", approved: "Approved", featured: "Featured", rejected: "Not approved" }[s.status]}</span></div>`;
-  }).join("")}</div>` : '<p class="muted small">No videos yet.</p>';
+  }).join("")}</div>` : `<p class="muted small">${HT() ? "No videos found yet. If you posted with " + esc(TAG()) + ", give it up to 24 hours to show up here." : "No videos yet."}</p>`;
 }
 main();

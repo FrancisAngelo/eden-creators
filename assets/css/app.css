@@ -580,3 +580,4 @@ dialog.signin::backdrop { background: rgba(0, 0, 0, 0.7); }
 .step-link:hover { color: var(--ink); }
 .step-link:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; border-radius: 4px; }
 .q-body + .samples { margin-top: 24px; }
+.wait-note { margin-top: 22px; max-width: 820px; }
