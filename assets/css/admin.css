@@ -77,3 +77,6 @@ code { font: 0.85em ui-monospace, SFMono-Regular, Menlo, monospace; }
 .utm-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr 1fr; gap: 0 12px; }
 @media (max-width: 1000px) { .utm-grid { grid-template-columns: 1fr 1fr; } }
 .card + .ch-grid, .ch-grid + .card { margin-top: 14px; }
+.pv-box { background: rgba(134, 198, 51, 0.08); border: 1px solid rgba(134, 198, 51, 0.35); border-radius: 14px; padding: 14px 16px; }
+.pv-box .row2 { margin-top: 12px; }
+.pv-box .hint { margin-top: 8px; }

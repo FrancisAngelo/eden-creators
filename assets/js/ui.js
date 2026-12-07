@@ -51,6 +51,7 @@ export const REWARD_TYPES = {
   commission: "Referral commission",
   physical: "Product prize",
   signup_bounty: "Per sign-up",
+  picked: "Team pick prize",
 };
 export function rankLabel(r) {
   const a = r.rank_from, b = r.rank_to || r.rank_from;
@@ -63,6 +64,7 @@ export function rewardHeadline(r) {
   if (r.type === "physical") return r.title || "Prize";
   if (r.type === "bounty") return `${money(r.amount, r.currency)}/video`;
   if (r.type === "signup_bounty") return `${money(r.amount, r.currency)}/sign-up`;
+  if (r.type === "picked") return money(r.amount, r.currency) + (Number(r.quantity) > 1 ? ` × ${Number(r.quantity)}` : "");
   return money(r.amount, r.currency);
 }
 /* the single most attractive reward, for the ticket stub */
@@ -89,7 +91,7 @@ export async function mountHeader(active) {
   host.innerHTML = `
     ${DEMO ? '<div class="demo-bar">Demo mode: sample data, saved only in this browser. Connect Supabase to go live.</div>' : ""}
     <header class="topbar"><div class="wrap">
-      <a class="logo" href="index.html" aria-label="Eden Creators home"><img class="logo-mark" src="assets/img/logo.png" alt="" width="40" height="40">Eden <span>Creators</span></a>
+      <a class="logo" href="index.html" aria-label="Grove home"><img class="logo-mark" src="assets/img/logo.svg" alt="" width="34" height="34">grove</a>
       <nav class="nav" aria-label="Main">
         <a href="index.html#quests" ${active === "quests" ? 'aria-current="page"' : ""}>Campaigns</a>
         <a href="index.html#how">How it works</a>
@@ -108,7 +110,7 @@ function ensureDialog() {
   dlg = document.createElement("dialog"); dlg.className = "signin";
   dlg.innerHTML = `<button class="x-btn" type="button" aria-label="Close" data-close>×</button>
     <div class="signin-body">
-      <h2>Sign in to Eden Creators</h2>
+      <h2>Sign in to Grove</h2>
       <p>Enter your email and we'll send you a sign-in link. No password needed.</p>
       <form id="signin-form">
         <div class="field"><label for="signin-email">Email</label><input id="signin-email" type="email" autocomplete="email" required placeholder="you@email.com"></div>
@@ -136,7 +138,7 @@ function ensureDialog() {
 export function openSignIn(next) { ensureDialog(); if (next) dlg.dataset.next = next; dlg.showModal(); setTimeout(() => $("#signin-email", dlg).focus(), 30); }
 export async function doSignOut() { await signOut(); location.href = "index.html"; }
 
-/* Thumbnails from the Eden Ventures projects page, used as default campaign covers */
+/* Product thumbnails, used as default campaign covers */
 export const PROJECT_THUMBS = ["onnit", "apex-human", "maker", "internly", "citizenai", "chika", "movara", "paldo", "sidequest", "xentry"];
 export function coverFor(q) {
   if (safeUrl(q.cover_url)) return q.cover_url;

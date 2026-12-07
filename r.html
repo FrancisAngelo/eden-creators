@@ -20,9 +20,9 @@ try { visitor = localStorage.getItem("ec_v") || Math.random().toString(36).slice
 try {
   const url = code ? await trackClick(code.toLowerCase(), visitor, platform) : null;
   if (url && /^https?:\/\//i.test(url)) location.replace(url);
-  else document.getElementById("m").innerHTML = 'This link isn\'t active anymore. <a href="/">See Eden Creators</a>';
+  else document.getElementById("m").innerHTML = 'This link isn\'t active anymore. <a href="/">See Grove campaigns</a>';
 } catch (e) {
-  document.getElementById("m").innerHTML = 'Something went wrong opening this link. <a href="/">See Eden Creators</a>';
+  document.getElementById("m").innerHTML = 'Something went wrong opening this link. <a href="/">See Grove campaigns</a>';
 }
 </script>
 </body>

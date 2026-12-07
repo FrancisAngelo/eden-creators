@@ -29,7 +29,7 @@ function renderFacts() {
     : "New campaigns are on the way.";
 }
 function renderMosaic() {
-  // three rows of Eden project thumbnails, each row repeated so the slide loops without a gap
+  // three rows of product thumbnails, each row repeated so the slide loops without a gap
   const rows = [0, 3, 6, 1].map((off) => { const r = PROJECT_THUMBS.slice(off).concat(PROJECT_THUMBS.slice(0, off)); return r.concat(r, r); });
   $("#mosaic").innerHTML = rows.map((r) => `<div class="mosaic-row">${r.concat(r).map((s) => `<img src="assets/img/projects/${s}.webp" alt="" width="190" height="190" decoding="async">`).join("")}</div>`).join("");
 }

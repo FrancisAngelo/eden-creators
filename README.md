@@ -38,7 +38,7 @@ Content campaigns for Eden products (Onnit, Apex Human, Maker, Internly, and mor
 
 ## Sign-up tracking
 - Each creator gets a link per campaign (`/r/<code>`). Opens are counted once per visitor per day.
-- The link sends people to the campaign's destination (or the brand's site) with `?ref=<code>&utm_source=edencreators&utm_medium=creator&utm_campaign=<campaign>`.
+- The link sends people to the campaign's destination (or the brand's site) with `?ref=<code>&utm_source=grove&utm_medium=creator&utm_campaign=<campaign>`.
 - Products report sign-ups by calling `record_conversion` with their brand's secret key (Admin > Sign-ups shows the key and an example). The same user ID counts once per brand.
 - Products that can't report automatically: paste `code, user_id` or `code, count` lines in Admin > Sign-ups.
 - Rewards can pay per sign-up, and a campaign's leaderboard can rank by sign-ups instead of engagement.

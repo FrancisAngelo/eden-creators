@@ -20,7 +20,7 @@ const must = ({ data, error }) => { if (error) throw new Error(error.message); r
 /* ======================================================================
    Demo store
    ====================================================================== */
-const DEMO_KEY = "eden_creators_demo_v7";
+const DEMO_KEY = "grove_demo_v1";
 const day = 86400000;
 function seed() {
   const now = Date.now();
@@ -38,7 +38,16 @@ function seed() {
       summary: "Film a real day where Onnit reminds, books, and replies for you on WhatsApp or Telegram.",
       brief: "Pick one busy day and let Onnit take over the small stuff: reminders, quick replies, a price check.\n\nShow your real chat on screen. Keep it 30 to 60 seconds, in Taglish or English, and end with \"Try Onnit for free. Link in bio.\"",
       rules: "Show your real Onnit chat on screen\nOnly show features you tried yourself\nTag @onnit.ai and use #OnnitCreator\nPut your Onnit referral link in your bio\nKeep the video public until winners are announced",
-      hashtags: ["#OnnitCreator", "#OnnitPH"], start_at: iso(now - 3 * day), end_at: iso(now + 24 * day) }),
+      hashtags: ["#OnnitCreator", "#OnnitPH"], start_at: iso(now - 3 * day), end_at: iso(now + 24 * day),
+      details: { cta_label: "Start with Onnit", cta_url: "https://onnit.ai/",
+        perks: ["150,000 free Onnit credits to try every feature", "10% commission on eligible payments from your referrals, for 1 year", "Paid ad boosts for top-performing content", "Content briefs and ideas from the Onnit team"],
+        caps: ["Compare prices: Look up marketplace prices and find where to get the best deal", "Reminders and routines: One-time or repeating reminders and daily briefings", "Understand voice notes and photos: Send a voice note or a photo of a sign, menu, or label", "Research anything: Search the web, read pages, and find trends", "Create images: Draw pictures from a description, like thumbnails or post ideas", "Talk in your language: English, Tagalog, Taglish, and more"],
+        steps: ["Activate your Onnit: Open onnit.ai and start a chat on Telegram or WhatsApp", "Get your referral link: Type /ugc in your Onnit chat, then add the link to your bio", "Join this campaign: Tap Join so your videos count here", "Post your video: Post on Facebook, Instagram, Threads, or TikTok and tag @onnit.ai", "Submit it here: Send your post links in the Submit tab within 48 hours"],
+        rules_video: ["30 to 60 seconds, in Taglish or English", "Kwento-style, not salesy", "Shows a real screen recording of your Onnit chat", "Subtitles on, with no typos", "Ends with \"Try Onnit for free. Link in bio\""],
+        rules_not: ["Other brands on screen, or comparisons with other apps", "Claiming features Onnit doesn't have"],
+        samples: ["Chair broke? Found a better one with one voice note | https://www.instagram.com/onnit.ai/", "Post-workout meal near the gym | https://www.instagram.com/onnit.ai/", "Last-minute birthday gift for Mom | https://www.instagram.com/onnit.ai/", "First time in Japan and I knew nothing | https://www.instagram.com/onnit.ai/"],
+        faq: ["How do I get my referral link?\nStart Onnit at onnit.ai, then type /ugc in your Onnit chat on Telegram or WhatsApp."],
+        telegram_url: "https://t.me/", whatsapp_url: "https://chat.whatsapp.com/" } }),
     q({ id: "q2", slug: "apex-human-build-with-ai", brand_id: "b-apex", title: "Build something with AI in 60 seconds",
       summary: "Show one thing you built after an Apex Human lesson: a template, an ad, a chatbot, anything real.",
       brief: "Take one Apex Human course or free lesson and build something with it.\n\nShow the before and after. Viewers should feel they could do it too.",
@@ -82,9 +91,11 @@ function seed() {
   ];
   const r = (quest_id, type, o) => ({ id: "r" + Math.random().toString(36).slice(2, 8), quest_id, type, title: "", description: "", amount: null, currency: "PHP", rank_from: null, rank_to: null, quantity: null, image_url: "", sort: 100, ...o });
   const rewards = [
-    r("q1", "fixed_prize", { title: "Top creator", amount: 5000, rank_from: 1, rank_to: 1, sort: 1 }),
-    r("q1", "fixed_prize", { title: "2nd and 3rd place", amount: 2500, rank_from: 2, rank_to: 3, sort: 2 }),
-    r("q1", "pool_share", { title: "Engagement pool", amount: 10000, description: "Split across every approved creator by their share of total engagement.", sort: 3 }),
+    r("q1", "fixed_prize", { title: "1st place", amount: 2500, rank_from: 1, rank_to: 1, sort: 1 }),
+    r("q1", "fixed_prize", { title: "2nd place", amount: 1500, rank_from: 2, rank_to: 2, sort: 2 }),
+    r("q1", "fixed_prize", { title: "3rd place", amount: 1000, rank_from: 3, rank_to: 3, sort: 3 }),
+    r("q1", "picked", { title: "Creator of the Week", amount: 500, quantity: 4, description: "The best video each week, picked by the team.", sort: 4 }),
+    r("q1", "picked", { title: "Active Creator raffle", amount: 500, quantity: 6, description: "Post 3 or more approved videos to join the draw.", sort: 5 }),
     r("q1", "commission", { title: "Referral commission", amount: 10, description: "On eligible payments from people who join through your link, for 1 year.", sort: 4 }),
     r("q2", "physical", { title: "JBL Flip 6 speaker", amount: 7990, rank_from: 1, rank_to: 1, description: "For the creator with the most engagement.", sort: 1 }),
     r("q2", "bounty", { title: "Per approved video", amount: 300, quantity: 40, description: "Paid for every approved video, up to 40 videos in total.", sort: 2 }),
@@ -213,6 +224,7 @@ export function rewardsSummary(rewards) {
     if (r.type === "fixed_prize") cash += amt * ((r.rank_to || r.rank_from || 1) - (r.rank_from || 1) + 1);
     if (r.type === "pool_share") cash += amt;
     if ((r.type === "bounty" || r.type === "signup_bounty") && r.quantity) cash += amt * r.quantity;
+    if (r.type === "picked") cash += amt * (Number(r.quantity) || 1);
     if (r.type === "physical") items.push(r.title);
   });
   return { cash, items };
@@ -369,7 +381,7 @@ export async function joinQuest(questId, referral) {
 /* Creator links: <site>/r/<code> counts a click, then sends people to the product */
 export const linkFor = (code, platform) => `${location.origin}/r/${code}${platform ? `?p=${platform}` : ""}`;
 const PLATFORM_KEYS = ["tiktok", "instagram", "facebook", "youtube", "threads", "x"];
-const utmFor = (url, code, slug, platform) => url + (url.includes("?") ? "&" : "?") + `ref=${code}&utm_source=${PLATFORM_KEYS.includes(platform) ? platform : "edencreators"}&utm_medium=creator&utm_campaign=${slug}&utm_content=${code}`;
+const utmFor = (url, code, slug, platform) => url + (url.includes("?") ? "&" : "?") + `ref=${code}&utm_source=${PLATFORM_KEYS.includes(platform) ? platform : "grove"}&utm_medium=creator&utm_campaign=${slug}&utm_content=${code}`;
 export async function trackClick(code, visitor, platform) {
   platform = PLATFORM_KEYS.includes(platform) ? platform : "";
   if (DEMO) {
@@ -447,7 +459,7 @@ export const admin = {
   async saveQuest(q, rewards) {
     const row = { slug: q.slug, brand_id: q.brand_id, title: q.title, summary: q.summary || "", brief: q.brief || "", rules: q.rules || "", cover_url: q.cover_url || null,
       hashtags: q.hashtags || [], platforms: q.platforms || [], brief_url: q.brief_url || null, start_at: q.start_at, end_at: q.end_at, published: !!q.published,
-      max_videos_per_creator: Number(q.max_videos_per_creator) || 10, destination_url: q.destination_url || null, rank_by: q.rank_by === "signups" ? "signups" : "engagement" };
+      max_videos_per_creator: Number(q.max_videos_per_creator) || 10, destination_url: q.destination_url || null, rank_by: q.rank_by === "signups" ? "signups" : "engagement", details: q.details || {} };
     const rw = (rewards || []).map((r, i) => ({ type: r.type, title: r.title || "", description: r.description || "", amount: r.amount === "" || r.amount == null ? null : Number(r.amount),
       currency: r.currency || "PHP", rank_from: r.rank_from ? Number(r.rank_from) : null, rank_to: r.rank_to ? Number(r.rank_to) : null, quantity: r.quantity ? Number(r.quantity) : null, image_url: r.image_url || null, sort: i + 1 }));
     if (DEMO) {

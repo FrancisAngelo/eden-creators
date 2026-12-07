@@ -347,7 +347,7 @@ function quests() {
   </div>`;
   $("#new-q").onclick = () => {
     const now = new Date(); now.setUTCHours(16, 0, 0, 0);
-    S.editQuest = { id: null, brand_id: S.brands[0]?.id, title: "", slug: "", summary: "", brief: "", rules: "", hashtags: [], platforms: ["tiktok", "instagram", "facebook"], brief_url: "", start_at: now.toISOString(), end_at: new Date(now.getTime() + 28 * 86400000).toISOString(), published: false, max_videos_per_creator: 10, rewards: [] };
+    S.editQuest = { id: null, brand_id: S.brands[0]?.id, title: "", slug: "", summary: "", brief: "", rules: "", hashtags: [], platforms: ["tiktok", "instagram", "facebook"], brief_url: "", start_at: now.toISOString(), end_at: new Date(now.getTime() + 28 * 86400000).toISOString(), published: false, max_videos_per_creator: 10, details: {}, rewards: [{ type: "bounty", title: "Per approved video", amount: 100, quantity: "", description: "" }] };
     quests();
   };
   $$(".q-item").forEach((b) => b.onclick = () => { const q = S.quests.find((x) => x.id === b.dataset.id); S.editQuest = JSON.parse(JSON.stringify(q)); quests(); });
@@ -357,19 +357,21 @@ function rewardRow(r, i) {
   const t = r.type;
   const f = (k, label, type = "text", ph = "") => `<div class="field"><label>${label}</label><input data-k="${k}" type="${type}" value="${esc(r[k] ?? "")}" placeholder="${esc(ph)}" ${type === "number" ? 'min="0" step="any"' : ""}></div>`;
   return `<div class="rw" data-i="${i}">
-    <div class="rw-head"><select data-k="type">${Object.entries(REWARD_TYPES).map(([k, l]) => `<option value="${k}" ${k === t ? "selected" : ""}>${l}</option>`).join("")}</select>
+    <div class="rw-head"><select data-k="type">${Object.entries(REWARD_TYPES).filter(([k]) => k !== "bounty").map(([k, l]) => `<option value="${k}" ${k === t ? "selected" : ""}>${l}</option>`).join("")}</select>
       <span><button class="btn btn-ghost btn-sm" type="button" data-up>Move up</button> <button class="btn btn-ghost btn-sm danger" type="button" data-del>Remove</button></span></div>
     <div class="row3">
-      ${f("title", t === "physical" ? "Product name" : "Label", "text", t === "physical" ? "iPhone 16, JBL Flip 6…" : "Top creator")}
-      ${f("amount", { fixed_prize: "Prize (₱)", pool_share: "Pool size (₱)", bounty: "Per video (₱)", commission: "Commission (%)", physical: "Estimated value (₱)", signup_bounty: "Per sign-up (₱)" }[t], "number")}
-      ${t === "fixed_prize" || t === "physical" ? f("rank_from", "From rank", "number", "1") : t === "bounty" ? f("quantity", "Max videos paid", "number", "Leave empty for no cap") : t === "signup_bounty" ? f("quantity", "Max sign-ups paid", "number", "Leave empty for no cap") : "<div></div>"}
+      ${f("title", t === "physical" ? "Product name" : "Label", "text", t === "physical" ? "iPhone 16, JBL Flip 6…" : t === "picked" ? "Creator of the Week" : "Top creator")}
+      ${f("amount", { fixed_prize: "Prize (₱)", pool_share: "Pool size (₱)", bounty: "Per video (₱)", commission: "Commission (%)", physical: "Estimated value (₱)", signup_bounty: "Per sign-up (₱)", picked: "Prize each (₱)" }[t], "number")}
+      ${t === "fixed_prize" || t === "physical" ? f("rank_from", "From rank", "number", "1") : t === "bounty" ? f("quantity", "Max videos paid", "number", "Leave empty for no cap") : t === "signup_bounty" ? f("quantity", "Max sign-ups paid", "number", "Leave empty for no cap") : t === "picked" ? f("quantity", "Number of winners", "number", "1") : "<div></div>"}
       ${t === "fixed_prize" || t === "physical" ? f("rank_to", "To rank", "number", "Same as From") : ""}
     </div>
     ${t === "physical" ? f("image_url", "Product photo link (optional)", "url", "https://…") : ""}
     <div class="field"><label>Extra details (optional)</label><textarea data-k="description" placeholder="Shown under the reward">${esc(r.description || "")}</textarea></div>
   </div>`;
 }
+const lines = (v, sep = "\n") => (Array.isArray(v) ? v.join(sep) : v || "");
 function editorHTML(q) {
+  const pv = (q.rewards || []).find((r) => r.type === "bounty"), others = (q.rewards || []).filter((r) => r.type !== "bounty"), d = q.details || {};
   return `<h2>${q.id ? "Edit campaign" : "New campaign"}</h2>
   ${q.id ? `<p class="hint"><a href="quest.html?q=${encodeURIComponent(q.slug)}" target="_blank">Open the campaign page</a></p>` : '<p class="hint">Saved as a draft until you turn on Published.</p>'}
   <form id="q-form">
@@ -394,11 +396,41 @@ function editorHTML(q) {
       <div class="field"><label for="q-dest">Where creator links go</label><input id="q-dest" name="destination_url" type="url" value="${esc(q.destination_url || "")}" placeholder="Sign-up page, e.g. https://onnit.ai/signup"><span class="hint">Leave empty to use the brand's website. Each creator gets their own link that counts opens and sign-ups.</span></div>
       <div class="field"><label for="q-rank">Leaderboard ranks by</label><select id="q-rank" name="rank_by"><option value="engagement" ${q.rank_by !== "signups" ? "selected" : ""}>Engagement</option><option value="signups" ${q.rank_by === "signups" ? "selected" : ""}>Sign-ups through creator links</option></select><span class="hint">Ranked prizes go to the top of whichever you pick.</span></div>
     </div>
-    <div class="field"><label for="q-cover">Cover image link (optional)</label><input id="q-cover" name="cover_url" type="url" value="${esc(q.cover_url || "")}" placeholder="Square image works best"><span class="hint">Leave empty to use the product's Eden thumbnail.</span></div>
+    <div class="field"><label for="q-cover">Cover image link (optional)</label><input id="q-cover" name="cover_url" type="url" value="${esc(q.cover_url || "")}" placeholder="Square image works best"><span class="hint">Leave empty to use the product's thumbnail.</span></div>
     <div class="field"><label>Platforms</label><div class="checks">${PLATFORMS.map(([k, l]) => `<label><input type="checkbox" name="platforms" value="${k}" ${(q.platforms || []).includes(k) ? "checked" : ""}> ${l}</label>`).join("")}</div></div>
-    <h3 style="margin:18px 0 6px">Rewards</h3><p class="hint">Mix any reward types. Each one shows as its own card on the campaign page.</p>
-    <div id="rw-list">${(q.rewards || []).map(rewardRow).join("")}</div>
-    <div class="add-rw">${Object.entries(REWARD_TYPES).map(([k, l]) => `<button class="btn btn-ghost btn-sm" type="button" data-add="${k}">Add ${l.toLowerCase()}</button>`).join("")}</div>
+    <h3 style="margin:18px 0 6px">Rewards</h3>
+    <div class="pv-box">
+      <label class="switch"><input type="checkbox" id="pv-on" ${pv ? "checked" : ""}> Pay per approved video</label>
+      <div class="row2" id="pv-fields" ${pv ? "" : "hidden"}>
+        <div class="field"><label for="pv-amt">Per approved video (₱)</label><input id="pv-amt" type="number" min="1" step="any" value="${esc(pv?.amount ?? 100)}"></div>
+        <div class="field"><label for="pv-cap">Max videos paid (optional)</label><input id="pv-cap" type="number" min="1" value="${esc(pv?.quantity ?? "")}" placeholder="Leave empty for no cap"></div>
+      </div>
+      <p class="hint">Our standard is ₱100 for every approved video. Turn it off for a prize-only campaign, like the Onnit Creator Program.</p>
+    </div>
+    <p class="hint" style="margin-top:14px">Add prizes on top. Each one shows as its own card on the campaign page.</p>
+    <div id="rw-list">${others.map(rewardRow).join("")}</div>
+    <div class="add-rw">${Object.entries(REWARD_TYPES).filter(([k]) => k !== "bounty").map(([k, l]) => `<button class="btn btn-ghost btn-sm" type="button" data-add="${k}">Add ${l.toLowerCase()}</button>`).join("")}
+      <button class="btn btn-sm" type="button" id="preset-onnit">Use the Onnit prize setup</button></div>
+
+    <h3 style="margin:26px 0 6px">Campaign page details</h3><p class="hint">All optional. Anything you fill in gets its own tab on the campaign page; empty parts fall back to sensible defaults.</p>
+    <div class="row2">
+      <div class="field"><label for="d-cta-label">Product button text</label><input id="d-cta-label" data-d="cta_label" value="${esc(d.cta_label || "")}" placeholder="Start with Onnit"></div>
+      <div class="field"><label for="d-cta-url">Product button link</label><input id="d-cta-url" data-d="cta_url" type="url" value="${esc(d.cta_url || "")}" placeholder="https://onnit.ai"></div>
+    </div>
+    <div class="field"><label for="d-perks">What every creator gets (one per line)</label><textarea id="d-perks" data-d="perks" rows="4" placeholder="150,000 free Onnit credits to try every feature\nPaid ad boosts for top-performing content">${esc(lines(d.perks))}</textarea></div>
+    <div class="field"><label for="d-caps">What the product can do (one per line, "Title: description")</label><textarea id="d-caps" data-d="caps" rows="5" placeholder="Compare prices: Look up marketplace prices and find the best deal">${esc(lines(d.caps))}</textarea><span class="hint">Shown as a "What it can do" tab, with a reminder to try each thing before filming it.</span></div>
+    <div class="field"><label for="d-steps">How to join (one per line, "Step: description")</label><textarea id="d-steps" data-d="steps" rows="4" placeholder="Activate your Onnit: Open onnit.ai and start a chat on Telegram or WhatsApp">${esc(lines(d.steps))}</textarea><span class="hint">Leave empty to use the standard steps: sign in, join, get your link, post, submit.</span></div>
+    <div class="row2">
+      <div class="field"><label for="d-rv">The video must (one per line)</label><textarea id="d-rv" data-d="rules_video" rows="4" placeholder="30 to 60 seconds, in Taglish or English">${esc(lines(d.rules_video))}</textarea></div>
+      <div class="field"><label for="d-rn">Not allowed (one per line)</label><textarea id="d-rn" data-d="rules_not" rows="4" placeholder="Other brands on screen">${esc(lines(d.rules_not))}</textarea></div>
+    </div>
+    <div class="field"><label for="d-samples">Sample videos (one per line, "Title | link")</label><textarea id="d-samples" data-d="samples" rows="3" placeholder="Chair broke? Found a better one | https://www.tiktok.com/@onnit.ai/video/…">${esc(lines(d.samples))}</textarea></div>
+    <div class="field"><label for="d-orient">Orientation video (YouTube link, optional)</label><input id="d-orient" data-d="orientation_url" type="url" value="${esc(d.orientation_url || "")}" placeholder="https://www.youtube.com/watch?v=…"></div>
+    <div class="field"><label for="d-faq">Extra questions (question on one line, answer on the next, blank line between)</label><textarea id="d-faq" data-d="faq" rows="5" placeholder="How do I get my referral link?\nType /ugc in your Onnit chat.">${esc(lines(d.faq, "\n\n"))}</textarea><span class="hint">Standard questions about joining, rewards, and payouts are added for you.</span></div>
+    <div class="row2">
+      <div class="field"><label for="d-tg">Telegram group link</label><input id="d-tg" data-d="telegram_url" type="url" value="${esc(d.telegram_url || "")}" placeholder="https://t.me/…"></div>
+      <div class="field"><label for="d-wa">WhatsApp group link</label><input id="d-wa" data-d="whatsapp_url" type="url" value="${esc(d.whatsapp_url || "")}" placeholder="https://chat.whatsapp.com/…"></div>
+    </div>
     <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:22px;padding-top:16px;border-top:1px solid var(--line)">
       <label class="switch"><input type="checkbox" name="published" ${q.published ? "checked" : ""}> Published (visible to creators)</label>
       <button class="btn" type="submit" style="margin-left:auto">Save campaign</button>
@@ -425,6 +457,19 @@ function bindEditor() {
     });
   }
   bindRewards();
+  $("#pv-on").onchange = (e) => { $("#pv-fields").hidden = !e.target.checked; };
+  $("#preset-onnit").onclick = () => {
+    $("#pv-on").checked = false; $("#pv-fields").hidden = true;
+    q.rewards = [
+      { type: "fixed_prize", title: "1st place", amount: 2500, rank_from: 1, rank_to: 1, description: "Highest total engagement across approved videos." },
+      { type: "fixed_prize", title: "2nd place", amount: 1500, rank_from: 2, rank_to: 2, description: "" },
+      { type: "fixed_prize", title: "3rd place", amount: 1000, rank_from: 3, rank_to: 3, description: "" },
+      { type: "picked", title: "Creator of the Week", amount: 500, quantity: 4, description: "The best video each week, picked by the team." },
+      { type: "picked", title: "Active Creator raffle", amount: 500, quantity: 6, description: "Post 3 or more approved videos to join the draw." },
+      { type: "commission", title: "Referral commission", amount: 10, description: "On eligible payments from people who join through your link, for 1 year." },
+    ];
+    $("#rw-list").innerHTML = q.rewards.map(rewardRow).join(""); bindRewards(); toast("Onnit prize setup added. Per-video pay is off.");
+  };
   $$("[data-add]").forEach((b) => b.onclick = () => { q.rewards = collectRewards(); q.rewards.push({ type: b.dataset.add, title: "", amount: "", rank_from: b.dataset.add === "fixed_prize" || b.dataset.add === "physical" ? 1 : "", rank_to: "", quantity: "", description: "", image_url: "" }); $("#rw-list").innerHTML = q.rewards.map(rewardRow).join(""); bindRewards(); });
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -432,10 +477,15 @@ function bindEditor() {
     const data = { id: q.id, brand_id: fd.get("brand_id"), title: fd.get("title").trim(), slug: fd.get("slug").trim(), summary: fd.get("summary"), brief: fd.get("brief"), rules: fd.get("rules"),
       start_at: fromLocal(fd.get("start_at")), end_at: fromLocal(fd.get("end_at")), hashtags: String(fd.get("hashtags") || "").split(/[\s,]+/).filter(Boolean).map((h) => (h.startsWith("#") ? h : "#" + h)),
       brief_url: fd.get("brief_url"), cover_url: fd.get("cover_url"), destination_url: fd.get("destination_url"), rank_by: fd.get("rank_by"), platforms: fd.getAll("platforms"), published: fd.get("published") === "on", max_videos_per_creator: fd.get("max_videos_per_creator") };
-    const rewards = collectRewards();
+    const pvOn = $("#pv-on").checked, pvAmt = Number($("#pv-amt").value);
+    const rewards = (pvOn ? [{ type: "bounty", title: "Per approved video", amount: pvAmt, quantity: $("#pv-cap").value, description: "" }] : []).concat(collectRewards());
+    const split = (v) => String(v || "").split("\n").map((x) => x.trim()).filter(Boolean);
+    data.details = {};
+    $$("[data-d]", form).forEach((i) => { const k = i.dataset.d, v = i.value.trim(); if (!v) return;
+      data.details[k] = k === "faq" ? v.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean) : i.tagName === "TEXTAREA" ? split(v) : v; });
     const err = !data.title ? "Add a title." : !/^[a-z0-9-]{2,60}$/.test(data.slug) ? "The link name can only use lowercase letters, numbers, and dashes." : !data.start_at || !data.end_at || data.end_at <= data.start_at ? "The end must be after the start." : !data.platforms.length ? "Pick at least one platform." :
       S.quests.some((x) => x.slug === data.slug && x.id !== q.id) ? "Another campaign already uses that link name." :
-      rewards.some((r) => r.type !== "physical" && !(Number(r.amount) > 0)) ? "Every cash or commission reward needs an amount." : rewards.some((r) => r.type === "physical" && !r.title.trim()) ? "Name each product prize." : "";
+      pvOn && !(pvAmt > 0) ? "Add the amount per approved video, or turn per-video pay off." : rewards.some((r) => r.type !== "physical" && !(Number(r.amount) > 0)) ? "Every cash or commission reward needs an amount." : rewards.some((r) => r.type === "physical" && !r.title.trim()) ? "Name each product prize." : "";
     if (err) { msg.className = "msg err"; msg.textContent = err; return; }
     const btn = $("button[type=submit]", form); btn.disabled = true; msg.className = "msg"; msg.textContent = "Saving…";
     try {
@@ -521,7 +571,7 @@ async function signups() {
     <textarea id="sg-paste" class="input" rows="5" placeholder="${esc(rows[0]?.l.ref_code || "a1b2c3d4")}, user_8812&#10;${esc(rows[1]?.l.ref_code || "e5f6a7b8")}, 12"></textarea>
     <div style="display:flex;gap:12px;align-items:center;margin-top:10px"><button class="btn btn-ghost" id="sg-import" type="button">Add sign-ups</button><span class="msg" id="sg-msg"></span></div></section>
   <section class="card"><h2>UTM link builder</h2>
-    <p class="hint">Creator links already add UTM tags on their own: <code>utm_source</code> = the app the link was shared on (or edencreators), <code>utm_medium=creator</code>, <code>utm_campaign</code> = the campaign, <code>utm_content</code> = the creator's code. Use this for the team's own links: brand posts, ads, partners, emails.</p>
+    <p class="hint">Creator links already add UTM tags on their own: <code>utm_source</code> = the app the link was shared on (or grove), <code>utm_medium=creator</code>, <code>utm_campaign</code> = the campaign, <code>utm_content</code> = the creator's code. Use this for the team's own links: brand posts, ads, partners, emails.</p>
     <div class="utm-grid">
       <div class="field"><label for="u-url">Page link</label><input id="u-url" class="input" type="url" placeholder="https://onnit.ai/signup" value="${esc(q?.destination_url || brand?.url || "")}"></div>
       <div class="field"><label for="u-src">Source</label><input id="u-src" class="input" list="u-src-list" placeholder="facebook"><datalist id="u-src-list">${["facebook", "instagram", "tiktok", "youtube", "threads", "x", "google", "newsletter", "partner"].map((x) => `<option value="${x}">`).join("")}</datalist></div>
@@ -594,7 +644,7 @@ function payoutsTab() {
   const pays = q ? payouts(q.rewards, board, new Map(board.map((b) => [b.user_id, b.videos]))) : new Map();
   const totalCash = [...pays.values()].reduce((a, p) => a + p.cash, 0);
   const commission = (q?.rewards || []).find((r) => r.type === "commission");
-  $("#panel").innerHTML = `<section class="card"><h2>Payouts</h2><p class="hint">Calculated from approved videos, the latest engagement, and sign-ups through creator links. Fixed and product prizes go by rank, the pool by engagement share, per-video and per-sign-up rewards by count (up to the cap). Check the numbers before paying.</p>
+  $("#panel").innerHTML = `<section class="card"><h2>Payouts</h2><p class="hint">Calculated from approved videos, the latest engagement, and sign-ups through creator links. Team pick prizes (like Creator of the Week) are chosen by the team, so add those by hand. Fixed and product prizes go by rank, the pool by engagement share, per-video and per-sign-up rewards by count (up to the cap). Check the numbers before paying.</p>
     <div class="toolbar"><select id="pay-q">${qOptions(S.payQuest)}</select>${q ? `<span class="faint small">${q.published ? ({ live: "Still live: these are estimates", soon: "Not started", ended: "Ended: final numbers" })[questStatus(q)] : "Draft"}</span>` : ""}<span class="grow"></span><button class="btn btn-ghost btn-sm" id="pay-csv" type="button">Download CSV</button></div>
     ${q ? `<div class="tiles"><div class="tile"><div class="l">Cash to pay</div><div class="v">${money(totalCash)}</div><div class="s">Budgeted ${money(rewardsSummary(q.rewards).cash)}</div></div>
       <div class="tile"><div class="l">Product prizes</div><div class="v">${num([...pays.values()].reduce((a, p) => a + p.items.length, 0))}</div><div class="s">${esc(rewardsSummary(q.rewards).items.join(", ") || "None")}</div></div>
@@ -648,7 +698,7 @@ function creators() {
     }).join("") || '<tr><td colspan="8" class="faint">No creators yet.</td></tr>';
   };
   draw(); $("#cr-q").oninput = draw;
-  $("#cr-csv").onclick = () => csv([["Name", "Email", "Handle", "TikTok", "Instagram", "Facebook", "YouTube", "Threads", "X", "City", "Quests", "Videos"], ...rows.map((r) => [r.p.display_name, r.p.email, r.p.handle, r.p.tiktok, r.p.instagram, r.p.facebook, r.p.youtube, r.p.threads, r.p.x, r.p.city, r.quests, r.subs.length])], "eden-creators.csv");
+  $("#cr-csv").onclick = () => csv([["Name", "Email", "Handle", "TikTok", "Instagram", "Facebook", "YouTube", "Threads", "X", "City", "Quests", "Videos"], ...rows.map((r) => [r.p.display_name, r.p.email, r.p.handle, r.p.tiktok, r.p.instagram, r.p.facebook, r.p.youtube, r.p.threads, r.p.x, r.p.city, r.quests, r.subs.length])], "grove.csv");
 }
 
 /* ---------------- Team ---------------- */
@@ -656,7 +706,7 @@ async function team() {
   const list = await admin.admins();
   $("#panel").innerHTML = `<section class="card" style="max-width:640px"><h2>Team</h2><p class="hint">People on this list can open this admin page. They sign in with the same email link as creators.</p>
     <div class="tbl-wrap"><table class="tbl"><tbody>${list.map((a) => `<tr><td>${esc(a.email)}</td><td class="r"><button class="btn btn-ghost btn-sm danger" type="button" data-rm="${esc(a.email)}">Remove</button></td></tr>`).join("")}</tbody></table></div>
-    <form id="t-form" class="toolbar" style="margin-top:14px"><input class="grow" id="t-email" type="email" placeholder="name@edenholdingsinc.com" required><button class="btn btn-sm" type="submit">Add admin</button></form><p class="msg" id="t-msg"></p></section>`;
+    <form id="t-form" class="toolbar" style="margin-top:14px"><input class="grow" id="t-email" type="email" placeholder="name@company.com" required><button class="btn btn-sm" type="submit">Add admin</button></form><p class="msg" id="t-msg"></p></section>`;
   $("#t-form").onsubmit = async (e) => { e.preventDefault(); try { await admin.addAdmin($("#t-email").value); toast("Admin added"); team(); } catch (ex) { $("#t-msg").className = "msg err"; $("#t-msg").textContent = ex.message; } };
   $$("[data-rm]").forEach((b) => b.onclick = async () => {
     if (list.length === 1) { $("#t-msg").className = "msg err"; $("#t-msg").textContent = "Keep at least one admin."; return; }
