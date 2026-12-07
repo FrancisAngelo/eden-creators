@@ -229,7 +229,7 @@ export function rewardsSummary(rewards) {
   });
   return { cash, items };
 }
-export function payouts(rewards, board, approvedCountByUser) {
+export function payouts(rewards, board, approvedCountByUser, perCreator) {
   // returns Map(user_id or creator) -> { cash, items[] }
   const out = new Map();
   const get = (row) => { const k = row.user_id || row.creator; if (!out.has(k)) out.set(k, { cash: 0, items: [] }); return out.get(k); };
@@ -243,7 +243,8 @@ export function payouts(rewards, board, approvedCountByUser) {
     if (r.type === "pool_share") board.forEach((b) => { get(b).cash += Math.floor(amt * b.share); });
     if (r.type === "bounty" && approvedCountByUser) {
       let left = r.quantity || Infinity;
-      board.forEach((b) => { const n = Math.min(approvedCountByUser.get(b.user_id || b.creator) || 0, left); left -= n; get(b).cash += n * amt; });
+      const cap = Number(perCreator) || Infinity;
+      board.forEach((b) => { const n = Math.min(approvedCountByUser.get(b.user_id || b.creator) || 0, cap, left); left -= n; get(b).cash += n * amt; });
     }
     if (r.type === "signup_bounty") {
       let left = r.quantity || Infinity;

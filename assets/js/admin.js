@@ -404,6 +404,7 @@ function editorHTML(q) {
       <div class="row2" id="pv-fields" ${pv ? "" : "hidden"}>
         <div class="field"><label for="pv-amt">Per approved video (₱)</label><input id="pv-amt" type="number" min="1" step="any" value="${esc(pv?.amount ?? 100)}"></div>
         <div class="field"><label for="pv-cap">Max videos paid (optional)</label><input id="pv-cap" type="number" min="1" value="${esc(pv?.quantity ?? "")}" placeholder="Leave empty for no cap"></div>
+        <div class="field"><label for="pv-per">Max paid videos per creator (optional)</label><input id="pv-per" type="number" min="1" value="${esc(q.details?.paid_per_creator ?? "")}" placeholder="Leave empty for no limit"></div>
       </div>
       <p class="hint">Our standard is ₱100 for every approved video. Turn it off for a prize-only campaign, like the Onnit Creator Program.</p>
     </div>
@@ -466,16 +467,14 @@ function bindEditor() {
   bindRewards();
   $("#pv-on").onchange = (e) => { $("#pv-fields").hidden = !e.target.checked; };
   $("#preset-onnit").onclick = () => {
-    $("#pv-on").checked = false; $("#pv-fields").hidden = true;
+    $("#pv-on").checked = true; $("#pv-fields").hidden = false; $("#pv-amt").value = 100; $("#pv-cap").value = 50; $("#pv-per").value = 5;
     q.rewards = [
       { type: "fixed_prize", title: "1st place", amount: 2500, rank_from: 1, rank_to: 1, description: "Highest total engagement across approved videos." },
       { type: "fixed_prize", title: "2nd place", amount: 1500, rank_from: 2, rank_to: 2, description: "" },
       { type: "fixed_prize", title: "3rd place", amount: 1000, rank_from: 3, rank_to: 3, description: "" },
-      { type: "picked", title: "Creator of the Week", amount: 500, quantity: 4, description: "The best video each week, picked by the team." },
-      { type: "picked", title: "Active Creator raffle", amount: 500, quantity: 6, description: "Post 3 or more approved videos to join the draw." },
       { type: "commission", title: "Referral commission", amount: 10, description: "On eligible payments from people who join through your link, for 1 year." },
     ];
-    $("#rw-list").innerHTML = q.rewards.map(rewardRow).join(""); bindRewards(); toast("Onnit prize setup added. Per-video pay is off.");
+    $("#rw-list").innerHTML = q.rewards.map(rewardRow).join(""); bindRewards(); toast("Onnit prize setup added: ₱100 per video (50 total, 5 per creator) plus top 3.");
   };
   $$("[data-add]").forEach((b) => b.onclick = () => { q.rewards = collectRewards(); q.rewards.push({ type: b.dataset.add, title: "", amount: "", rank_from: b.dataset.add === "fixed_prize" || b.dataset.add === "physical" ? 1 : "", rank_to: "", quantity: "", description: "", image_url: "" }); $("#rw-list").innerHTML = q.rewards.map(rewardRow).join(""); bindRewards(); });
   form.onsubmit = async (e) => {
@@ -490,6 +489,7 @@ function bindEditor() {
     data.details = {};
     $$("[data-d]", form).forEach((i) => { const k = i.dataset.d, v = i.value.trim(); if (!v) return;
       data.details[k] = k === "faq" ? v.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean) : i.tagName === "TEXTAREA" ? split(v) : v; });
+    if (pvOn && Number($("#pv-per").value) > 0) data.details.paid_per_creator = Number($("#pv-per").value);
     const err = !data.title ? "Add a title." : !/^[a-z0-9-]{2,60}$/.test(data.slug) ? "The link name can only use lowercase letters, numbers, and dashes." : !data.start_at || !data.end_at || data.end_at <= data.start_at ? "The end must be after the start." : !data.platforms.length ? "Pick at least one platform." :
       S.quests.some((x) => x.slug === data.slug && x.id !== q.id) ? "Another campaign already uses that link name." :
       pvOn && !(pvAmt > 0) ? "Add the amount per approved video, or turn per-video pay off." : rewards.some((r) => r.type !== "physical" && !(Number(r.amount) > 0)) ? "Every cash or commission reward needs an amount." : rewards.some((r) => r.type === "physical" && !r.title.trim()) ? "Name each product prize." : "";
@@ -718,7 +718,7 @@ function payoutsTab() {
   if (!S.payQuest) S.payQuest = (S.quests.find((q) => q.published && questStatus(q) !== "soon") || S.quests[0] || {}).id || "";
   const q = S.quests.find((x) => x.id === S.payQuest);
   const board = q ? boardFor(q.id) : [];
-  const pays = q ? payouts(q.rewards, board, new Map(board.map((b) => [b.user_id, b.videos]))) : new Map();
+  const pays = q ? payouts(q.rewards, board, new Map(board.map((b) => [b.user_id, b.videos])), q.details?.paid_per_creator) : new Map();
   const totalCash = [...pays.values()].reduce((a, p) => a + p.cash, 0);
   const commission = (q?.rewards || []).find((r) => r.type === "commission");
   $("#panel").innerHTML = `<section class="card"><h2>Payouts</h2><p class="hint">Calculated from approved videos, the latest engagement, and sign-ups through creator links. Bonus prizes (like a raffle or Creator of the Week) are picked by the team, so add those by hand. Fixed and product prizes go by rank, the pool by engagement share, per-video and per-sign-up rewards by count (up to the cap). Check the numbers before paying.</p>

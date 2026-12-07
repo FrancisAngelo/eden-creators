@@ -575,3 +575,8 @@ dialog.signin::backdrop { background: rgba(0, 0, 0, 0.7); }
 .lb-sub { margin-top: 36px; font-size: 1.15rem; }
 #panel-join .tag-card { margin-bottom: 4px; }
 #panel-join .accts, #panel-join .found { margin-bottom: 8px; }
+.lb li.lb-empty { display: block; }
+.step-link { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: var(--green); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.step-link:hover { color: var(--ink); }
+.step-link:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; border-radius: 4px; }
+.q-body + .samples { margin-top: 24px; }
