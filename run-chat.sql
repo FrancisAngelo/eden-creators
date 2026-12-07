@@ -1,0 +1,3 @@
+-- Add the step-by-step chat demo to the Onnit December draft.
+update public.quests set details = details || '{"chat": ["me: Can I earn from making content? 👀", "bot: On it! Just type `/ugc` to join the Onnit Creator Program.", "me: `/ugc`", "bot: Hey! 👋 Thanks for your interest in becoming an Onnit Creator!", "💸 10% commission on eligible payments from your referrals for 1 year", "🚀 Content boosting on Facebook, Instagram, and TikTok", "Your referral link: **onnit.ai/r/YOURCODE**"], "chat_name": "Onnit"}'::jsonb where slug = 'onnit-december-2026';
+select slug, published, details->'chat' as chat from public.quests;
