@@ -229,11 +229,15 @@ function joinHTML() {
     ["Post your video", `Post on ${(Q.platforms || []).map((p) => (PLATFORMS.find(([k]) => k === p) || [p, p])[1]).join(", ") || "your own page"} with your creator link in your bio or caption.`],
     ["Submit it here", "Send your post links in the Submit tab. Approved videos count toward rewards."],
   ];
-  const emb = embedFor(d.orientation_url);
+  if (HT()) return `<h2>How to join</h2>${postHTML(questStatus(Q))}`;
   return `<h2>How to join</h2>
     <ol class="step-cards">${steps.map(([t, x], i) => `<li><span class="sc-n">${i + 1}</span><h3>${esc(t)}</h3>${x ? `<p>${esc(x)}</p>` : ""}</li>`).join("")}</ol>
-    ${HT() ? `<h3 class="lb-sub">Your hashtag</h3>${postHTML(questStatus(Q))}` : ""}
-    ${emb ? `<div class="orient"><div><h3>Watch the orientation</h3><p class="muted small">A walkthrough of the campaign and tips for content that performs.</p><p style="margin-top:12px"><a class="btn btn-ghost btn-sm" href="${esc(d.orientation_url)}" target="_blank" rel="noopener">Open in a new tab</a></p></div><div class="video-frame"><iframe src="${esc(emb)}" title="Orientation video" loading="lazy" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe></div></div>` : ""}
+    ${briefHTML()}
+    ${communityHTML()}`;
+}
+function briefHTML() {
+  const d = D(), emb = embedFor(d.orientation_url);
+  return `${emb ? `<div class="orient"><div><h3>Watch the orientation</h3><p class="muted small">A walkthrough of the campaign and tips for content that performs.</p><p style="margin-top:12px"><a class="btn btn-ghost btn-sm" href="${esc(d.orientation_url)}" target="_blank" rel="noopener">Open in a new tab</a></p></div><div class="video-frame"><iframe src="${esc(emb)}" title="Orientation video" loading="lazy" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe></div></div>` : ""}
     <div class="brief" style="margin-top:36px">
       <div><h3 style="margin-bottom:10px">What to make</h3><div class="brief-text">${esc(Q.brief || "The team will add the brief soon.")}</div>${safeUrl(Q.brief_url) ? `<p style="margin-top:16px"><a class="btn btn-ghost btn-sm" href="${esc(Q.brief_url)}" target="_blank" rel="noopener">Open the full brief</a></p>` : ""}</div>
       <aside class="tagbox">
@@ -242,8 +246,7 @@ function joinHTML() {
         <div><h3>Video limit</h3><p class="muted small">Up to ${num(Q.max_videos_per_creator)} videos per creator.</p></div>
         ${safeUrl(Q.brand?.url) ? `<div><h3>About ${esc(Q.brand.name)}</h3><p class="muted small">${esc(Q.brand.tagline || "")} <a href="${esc(Q.brand.url)}" target="_blank" rel="noopener">Visit site</a></p></div>` : ""}
       </aside>
-    </div>
-    ${communityHTML()}`;
+    </div>`;
 }
 function communityHTML() {
   const d = D(); if (!safeUrl(d.telegram_url) && !safeUrl(d.whatsapp_url)) return "";
@@ -257,7 +260,7 @@ function rulesHTML() {
   const postingAll = [...posting, ...(HT() && TAG() ? [`Caption includes ${TAG()}`, "Posted from an account in your Grove profile"] : []), `Posted between ${fmtDate(Q.start_at)} and ${fmtDate(Q.end_at, { year: "numeric" })} on a public account`, "Marked as a paid partnership or with #ad", ...(HT() ? [] : ["Submitted through the Submit tab"]), "Stays public until winners are announced"];
   const notAll = [...not, "Bought views, likes, or engagement pods", "Reposting the same video on one platform for extra entries"];
   const col = (t, arr, cls) => `<div><h3>${t}</h3><ul class="${cls}">${arr.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`;
-  return `<h2>What makes a video qualify</h2><p class="intro">A video counts toward rewards only if it meets all of these. Every video is reviewed by the team.</p>
+  return `${HT() ? `<h2>The brief</h2>${briefHTML().replace('<div class="brief" style="margin-top:36px">', '<div class="brief" style="margin-top:12px">')}<h2 style="margin-top:44px">What makes a video qualify</h2>` : "<h2>What makes a video qualify</h2>"}<p class="intro">A video counts toward rewards only if it meets all of these. Every video is reviewed by the team.</p>
     <div class="rules-grid">${video.length ? col("The video", video, "checks") : ""}${col("Posting", postingAll, "checks")}${col("Not allowed", notAll, "crosses")}</div>
     <div class="crosspost-note"><strong>Posted the same video on several apps?</strong> It counts as one entry, but views and engagement from every app are added together. ${HT() ? "We match them up when we find your posts." : "Submit all the links in one form."}</div>`;
 }
