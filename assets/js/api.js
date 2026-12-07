@@ -321,6 +321,42 @@ export async function sendMagicLink(email, redirectPath) {
   must(await c.auth.signInWithOtp({ email, options: { emailRedirectTo: redirect } }));
   return { demo: false };
 }
+// Creator email + password
+const authMsg = (m) => /invalid login/i.test(m) ? "Wrong email or password." : /not confirmed/i.test(m) ? "Confirm your email first. Check your inbox for the link we sent." : /already registered|already been registered/i.test(m) ? "There's already an account with this email. Sign in instead." : /rate|seconds/i.test(m) ? "Too many tries. Wait a minute, then try again." : /password/i.test(m) && /least|short|weak/i.test(m) ? "Use a password with at least 8 characters." : m;
+export async function emailSignIn(email, password) {
+  if (DEMO) { db().session = { id: "demo-user", email: "you@example.com" }; save(); return { demo: true }; }
+  const c = await client();
+  const { error } = await c.auth.signInWithPassword({ email, password });
+  if (error) throw new Error(authMsg(error.message));
+  return {};
+}
+export async function emailSignUp(email, password, redirectPath) {
+  if (DEMO) { db().session = { id: "demo-user", email: "you@example.com" }; save(); return { demo: true }; }
+  const c = await client();
+  const redirect = new URL(redirectPath || location.pathname + location.search, location.origin).href;
+  const { data, error } = await c.auth.signUp({ email, password, options: { emailRedirectTo: redirect } });
+  if (error) throw new Error(authMsg(error.message));
+  if (data.user && Array.isArray(data.user.identities) && !data.user.identities.length) throw new Error(authMsg("already registered"));
+  return { confirm: !data.session };
+}
+export async function sendPasswordReset(email) {
+  if (DEMO) return { demo: true };
+  const c = await client();
+  const { error } = await c.auth.resetPasswordForEmail(email, { redirectTo: new URL("index.html?reset=1", location.origin).href });
+  if (error) throw new Error(authMsg(error.message));
+  return {};
+}
+export async function updatePassword(password) {
+  if (DEMO) return;
+  const c = await client();
+  const { error } = await c.auth.updateUser({ password });
+  if (error) throw new Error(authMsg(error.message));
+}
+export async function onPasswordRecovery(cb) {
+  if (DEMO) return;
+  const c = await client();
+  c.auth.onAuthStateChange((e) => { if (e === "PASSWORD_RECOVERY") cb(); });
+}
 // Shared team login for the admin page (username + password). A username without "@" maps to <name>@edencreators.team
 export const TEAM_DOMAIN = "edencreators.team";
 export async function signInWithPassword(user, password) {

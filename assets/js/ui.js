@@ -1,5 +1,5 @@
 // Shared UI helpers: header, sign-in dialog, formatting
-import { DEMO, getUser, sendMagicLink, signOut, onAuth, isAdmin, rewardsSummary } from "./api.js";
+import { DEMO, getUser, sendMagicLink, signOut, onAuth, isAdmin, rewardsSummary, emailSignIn, emailSignUp, sendPasswordReset, updatePassword, onPasswordRecovery } from "./api.js";
 import { CURRENCY, TIMEZONE } from "./config.js";
 
 export const $ = (s, r = document) => r.querySelector(s);
@@ -109,37 +109,75 @@ export async function mountHeader(active) {
   return user;
 }
 let dlg;
+const MODES = {
+  signin: { h: "Sign in to Grove", p: "Welcome back. Sign in with your email and password.", btn: "Sign in", pw: true },
+  signup: { h: "Create your Grove account", p: "Free, and no follower minimum. Use an email you check: we send campaign updates there.", btn: "Create account", pw: true },
+  forgot: { h: "Reset your password", p: "Enter your email and we'll send you a link to set a new password.", btn: "Send reset link", pw: false },
+  link: { h: "Sign in with an email link", p: "We'll email you a link that signs you in. No password needed.", btn: "Email me a sign-in link", pw: false },
+  reset: { h: "Set a new password", p: "Choose a new password for your Grove account.", btn: "Save new password", pw: true, noEmail: true },
+};
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+function renderDialog(mode) {
+  const m = MODES[mode]; dlg.dataset.mode = mode;
+  const email = $("#signin-email", dlg)?.value || "";
+  const alt = {
+    signin: `<p class="signin-alt"><button type="button" class="linkish" data-mode="forgot">Forgot password?</button></p>
+      <p class="signin-alt">New to Grove? <button type="button" class="linkish" data-mode="signup">Create an account</button></p>
+      <p class="signin-alt faint">Or <button type="button" class="linkish" data-mode="link">email me a sign-in link</button> instead.</p>`,
+    signup: `<p class="signin-alt">Already have an account? <button type="button" class="linkish" data-mode="signin">Sign in</button></p>`,
+    forgot: `<p class="signin-alt"><button type="button" class="linkish" data-mode="signin">Back to sign in</button></p>`,
+    link: `<p class="signin-alt"><button type="button" class="linkish" data-mode="signin">Sign in with a password</button></p>`,
+    reset: "",
+  }[mode];
+  $(".signin-body", dlg).innerHTML = `<h2>${m.h}</h2><p>${m.p}</p>
+    <form id="signin-form" novalidate>
+      ${m.noEmail ? "" : `<div class="field"><label for="signin-email">Email</label><input id="signin-email" type="email" autocomplete="email" required placeholder="you@email.com" value="${esc(email)}"></div>`}
+      ${m.pw ? `<div class="field"><label for="signin-pw">${mode === "reset" ? "New password" : "Password"}</label><div class="pw-wrap"><input id="signin-pw" type="password" autocomplete="${mode === "signin" ? "current-password" : "new-password"}" required minlength="8" placeholder="${mode === "signin" ? "Your password" : "At least 8 characters"}"><button type="button" class="pw-toggle" aria-label="Show password">Show</button></div></div>` : ""}
+      <button class="btn" type="submit" style="width:100%">${m.btn}</button>
+      <p class="msg" id="signin-msg" role="status"></p>
+    </form>${alt}`;
+  $$("[data-mode]", dlg).forEach((b) => (b.onclick = () => { renderDialog(b.dataset.mode); focusFirst(); }));
+  const tg = $(".pw-toggle", dlg); if (tg) tg.onclick = () => { const i = $("#signin-pw", dlg), show = i.type === "password"; i.type = show ? "text" : "password"; tg.textContent = show ? "Hide" : "Show"; tg.setAttribute("aria-label", show ? "Hide password" : "Show password"); };
+  $("#signin-form", dlg).onsubmit = onAuthSubmit;
+}
+function focusFirst() { setTimeout(() => { const i = $("#signin-email", dlg)?.value ? $("#signin-pw", dlg) : $("#signin-email", dlg) || $("#signin-pw", dlg); i?.focus(); }, 30); }
+async function onAuthSubmit(e) {
+  e.preventDefault();
+  const mode = dlg.dataset.mode, m = MODES[mode];
+  const email = ($("#signin-email", dlg)?.value || "").trim(), pw = $("#signin-pw", dlg)?.value || "";
+  const msg = $("#signin-msg", dlg), btn = $("button[type=submit]", dlg);
+  const say = (t, cls = "") => { msg.className = "msg " + cls; msg.textContent = t; };
+  if (!m.noEmail && !EMAIL_RE.test(email)) return say("Enter a valid email address.", "err");
+  if (m.pw && mode !== "signin" && pw.length < 8) return say("Use a password with at least 8 characters.", "err");
+  if (m.pw && !pw) return say("Enter your password.", "err");
+  const next = dlg.dataset.next || location.pathname + location.search;
+  btn.disabled = true; say("One moment…");
+  try {
+    if (mode === "signin") { const r = await emailSignIn(email, pw); say(r.demo ? "Demo mode: you're signed in." : "Signed in.", "ok"); setTimeout(() => (location.href = next), 300); return; }
+    if (mode === "signup") { const r = await emailSignUp(email, pw, next); if (r.demo || !r.confirm) { say("Account created. You're signed in.", "ok"); setTimeout(() => (location.href = next), 400); return; } say(`Almost there. We sent a confirmation link to ${email}. Open it to finish creating your account.`, "ok"); }
+    if (mode === "forgot") { await sendPasswordReset(email); say(`If there's an account for ${email}, a reset link is on its way.`, "ok"); }
+    if (mode === "link") { const r = await sendMagicLink(email, next); if (r.demo) { say("Demo mode: you're signed in.", "ok"); setTimeout(() => location.reload(), 600); return; } say(`Check ${email} for your sign-in link. It can take a minute.`, "ok"); }
+    if (mode === "reset") { await updatePassword(pw); say("Password saved. You're signed in.", "ok"); setTimeout(() => { dlg.close(); location.href = "index.html"; }, 700); return; }
+  } catch (err) { say(err.message || "Something went wrong. Try again.", "err"); }
+  btn.disabled = false;
+}
 function ensureDialog() {
   if (dlg) return;
   dlg = document.createElement("dialog"); dlg.className = "signin";
-  dlg.innerHTML = `<button class="x-btn" type="button" aria-label="Close" data-close>×</button>
-    <div class="signin-body">
-      <h2>Sign in to Grove</h2>
-      <p>Enter your email and we'll send you a sign-in link. No password needed.</p>
-      <form id="signin-form">
-        <div class="field"><label for="signin-email">Email</label><input id="signin-email" type="email" autocomplete="email" required placeholder="you@email.com"></div>
-        <button class="btn" type="submit" style="width:100%">Email me a sign-in link</button>
-        <p class="msg" id="signin-msg" role="status"></p>
-      </form>
-    </div>`;
+  dlg.innerHTML = `<button class="x-btn" type="button" aria-label="Close" data-close>×</button><div class="signin-body"></div>`;
   document.body.appendChild(dlg);
+  renderDialog("signin");
   dlg.addEventListener("click", (e) => { if (e.target === dlg || e.target.closest("[data-close]")) dlg.close(); });
-  $("#signin-form", dlg).addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const email = $("#signin-email", dlg).value.trim(), msg = $("#signin-msg", dlg), btn = $("button[type=submit]", dlg);
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { msg.className = "msg err"; msg.textContent = "Enter a valid email address."; return; }
-    btn.disabled = true; msg.className = "msg"; msg.textContent = "Sending…";
-    try {
-      const r = await sendMagicLink(email, dlg.dataset.next || location.pathname + location.search);
-      if (r.demo) { msg.className = "msg ok"; msg.textContent = "Demo mode: you're signed in."; setTimeout(() => location.reload(), 600); }
-      else { msg.className = "msg ok"; msg.textContent = `Check ${email} for your sign-in link. It can take a minute.`; }
-    } catch (err) { msg.className = "msg err"; msg.textContent = /rate|seconds/i.test(err.message) ? "Too many tries. Wait a minute, then try again." : "We couldn't send the link. Check the email and try again."; }
-    btn.disabled = false;
-  });
   document.addEventListener("click", (e) => { const b = e.target.closest("[data-signin]"); if (b) { e.preventDefault(); openSignIn(b.dataset.next); } });
-  onAuth(() => { if (dlg.open) location.reload(); });
+  onAuth(() => { if (dlg.open && dlg.dataset.mode !== "reset" && dlg.dataset.mode !== "signin" && dlg.dataset.mode !== "signup") location.reload(); });
+  const showReset = () => { if (dlg.dataset.mode === "reset" && dlg.open) return; renderDialog("reset"); if (!dlg.open) dlg.showModal(); focusFirst(); };
+  onPasswordRecovery(showReset);
+  if (new URLSearchParams(location.search).get("reset") === "1") {
+    history.replaceState(null, "", location.pathname + location.hash.replace(/^#.*type=recovery.*$/, ""));
+    getUser().then((u) => { if (u) showReset(); });
+  }
 }
-export function openSignIn(next) { ensureDialog(); if (next) dlg.dataset.next = next; dlg.showModal(); setTimeout(() => $("#signin-email", dlg).focus(), 30); }
+export function openSignIn(next, mode = "signin") { ensureDialog(); if (next) dlg.dataset.next = next; renderDialog(mode); dlg.showModal(); focusFirst(); }
 export async function doSignOut() { await signOut(); location.href = "index.html"; }
 
 /* Product thumbnails, used as default campaign covers */

@@ -220,7 +220,7 @@ function capsHTML(brand) {
 function joinHTML() {
   const d = D(), custom = list(d.steps).map(pair);
   const steps = custom.length ? custom : [
-    ["Sign in with your email", "We send you a link. No password to remember."],
+    ["Create your account", "Sign up with your email and a password."],
     ["Join this campaign", "Tap Join. You get your own creator link right away."],
     ["Read the brief", "Check what to make, the hashtags, and the rules below."],
     ["Post your video", `Post on ${(Q.platforms || []).map((p) => (PLATFORMS.find(([k]) => k === p) || [p, p])[1]).join(", ") || "your own page"} with your creator link in your bio or caption.`],
@@ -354,7 +354,7 @@ function postHTML(st) {
   return `<p class="intro">No forms to fill in. Post your video with this hashtag from an account in your Grove profile, and we'll find it.</p>
     <h3 class="steps-h">How to start</h3>
     <ol class="post-steps start-steps">
-      <li${done(USER)}>${USER ? "<b>Sign in with your email.</b>" : `<button class="step-link" type="button" data-signin data-next="${esc(location.pathname + location.search)}">Sign in with your email</button>`}</li>
+      <li${done(USER)}>${USER ? "<b>Sign in or create an account.</b>" : `<button class="step-link" type="button" data-signin data-next="${esc(location.pathname + location.search)}">Sign in or create an account</button>`}</li>
       <li${done(profileComplete(PROFILE))}>${USER && !profileComplete(PROFILE) ? '<button class="step-link" type="button" data-profile>Set up your profile</button>' : "<b>Set up your profile:</b>"} add a display name and at least one social account.</li>
       <li${done(JOINED)}>${USER && profileComplete(PROFILE) && !JOINED && questStatus(Q) !== "ended" ? '<button class="step-link" type="button" data-join>Join this campaign</button>' : "<b>Join this campaign.</b>"}</li>
       <li><b>Post your video</b> following the guideline below.</li>

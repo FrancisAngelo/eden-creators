@@ -42,7 +42,7 @@ function loginForm() {
       <div class="field"><label for="pw-pass">Password</label><input id="pw-pass" type="password" autocomplete="current-password" required></div>
       <button class="btn" type="submit" style="width:100%">Sign in</button><p class="msg" id="pw-msg" role="alert"></p>
     </form>
-    <p class="faint small" style="margin-top:14px">Have your own admin email? <a href="#" data-signin data-next="admin.html">Get a sign-in link instead</a>.</p></div>`;
+    <p class="faint small" style="margin-top:14px">Have your own admin email? <a href="#" data-signin data-next="admin.html">Sign in with your email instead</a>.</p></div>`;
   $("#pw-form").onsubmit = async (e) => {
     e.preventDefault(); const msg = $("#pw-msg"), btn = $("#pw-form button");
     btn.disabled = true; msg.className = "msg"; msg.textContent = "Signing in…";
