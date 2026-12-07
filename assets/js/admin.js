@@ -377,7 +377,7 @@ function editorHTML(q) {
   <form id="q-form">
     <div class="row2">
       <div class="field"><label for="q-brand">Product</label><select id="q-brand" name="brand_id">${S.brands.map((b) => `<option value="${esc(b.id)}" ${b.id === q.brand_id ? "selected" : ""}>${esc(b.name)}${b.active ? "" : " (hidden)"}</option>`).join("")}</select></div>
-      <div class="field"><label for="q-max">Max videos per creator</label><input id="q-max" name="max_videos_per_creator" type="number" min="1" max="100" value="${esc(q.max_videos_per_creator)}"></div>
+      <div class="field"><label for="q-max">Max videos per creator</label><input id="q-max" name="max_videos_per_creator" type="number" min="1" max="100" value="${esc(q.max_videos_per_creator)}"><span class="hint">100 means no limit. Hashtag campaigns have no limit.</span></div>
     </div>
     <div class="field"><label for="q-title">Title</label><input id="q-title" name="title" required maxlength="90" value="${esc(q.title)}" placeholder="Show Onnit running your day"></div>
     <div class="field"><label for="q-slug">Link name</label><input id="q-slug" name="slug" required pattern="[a-z0-9\\-]{2,60}" value="${esc(q.slug)}"><span class="hint">Used in the page link: quest.html?q=<b id="slug-preview">${esc(q.slug || "…")}</b></span></div>

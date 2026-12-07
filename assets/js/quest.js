@@ -245,7 +245,7 @@ function briefHTML() {
       <aside class="tagbox">
         ${Q.hashtags?.length ? `<div><h3>Use these hashtags</h3><div class="tags">${Q.hashtags.map((h) => `<span class="tag">${esc(h)}</span>`).join("")}</div></div>` : ""}
         <div><h3>Post on</h3><div class="tags">${(Q.platforms || []).map((p) => `<span class="tag">${esc((PLATFORMS.find(([k]) => k === p) || [p, p])[1])}</span>`).join("")}</div></div>
-        <div><h3>Video limit</h3><p class="muted small">Up to ${num(Q.max_videos_per_creator)} videos per creator.</p></div>
+        <div><h3>Video limit</h3><p class="muted small">${Q.max_videos_per_creator >= 100 || HT() ? `No limit. Post as many as you like: every approved video counts toward the top prizes${PER() ? `, and up to ${num(PER())} of them are also paid ${money((Q.rewards || []).find((r) => r.type === "bounty")?.amount || 0)} each` : ""}.` : `Up to ${num(Q.max_videos_per_creator)} videos per creator.`}</p></div>
         ${safeUrl(Q.brand?.url) ? `<div><h3>About ${esc(Q.brand.name)}</h3><p class="muted small">${esc(Q.brand.tagline || "")} <a href="${esc(Q.brand.url)}" target="_blank" rel="noopener">Visit site</a></p></div>` : ""}
       </aside>
     </div>`;
