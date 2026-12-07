@@ -117,6 +117,20 @@ const MODES = {
   reset: { h: "Set a new password", p: "Choose a new password for your Grove account.", btn: "Save new password", pw: true, noEmail: true },
 };
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAIL_HOSTS = ["gmail.com", "yahoo.com", "yahoo.com.ph", "outlook.com", "hotmail.com", "icloud.com", "ymail.com", "live.com", "proton.me", "protonmail.com", "aol.com", "msn.com"];
+const TLD_OK = /^(com|net|org|edu|gov|ph|io|ai|co|me|app|dev|info|biz|xyz|us|uk|ca|au|sg|jp|kr|cn|de|fr|es|it|nl|in|id|my|th|vn|tw|hk|nz|team|tech|online|site|store|email|asia)$/;
+/* Returns an error message for an email that looks mistyped, or "" if it looks fine. */
+function emailProblem(email) {
+  const e = String(email || "").trim().toLowerCase();
+  if (!/^[^\s@]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(e)) return "Enter a valid email address, like you@gmail.com.";
+  const dom = e.split("@")[1], parts = dom.split("."), tld = parts[parts.length - 1], label = parts[0];
+  const TYPO = { gmial: "gmail.com", gamil: "gmail.com", gmai: "gmail.com", gmal: "gmail.com", gnail: "gmail.com", gmaill: "gmail.com", yaho: "yahoo.com", yahooo: "yahoo.com", hotmial: "hotmail.com", hotmal: "hotmail.com", outlok: "outlook.com", iclod: "icloud.com" };
+  if (TYPO[label]) return `Check your email. Did you mean ${e.split("@")[0]}@${TYPO[label]}?`;
+  const known = MAIL_HOSTS.find((h) => h.split(".")[0] === label);
+  if (known && !MAIL_HOSTS.includes(dom)) return `Check your email. Did you mean ${e.split("@")[0]}@${known}?`;
+  if (/(.)\1\1/.test(tld) || !TLD_OK.test(tld) && tld.length > 4) return `Check the end of your email ("${"." + tld}"). It doesn't look right.`;
+  return "";
+}
 function renderDialog(mode) {
   const m = MODES[mode]; dlg.dataset.mode = mode;
   const email = $("#signin-email", dlg)?.value || "";
@@ -140,6 +154,7 @@ function renderDialog(mode) {
   const tg = $(".pw-toggle", dlg); if (tg) tg.onclick = () => { const i = $("#signin-pw", dlg), show = i.type === "password"; i.type = show ? "text" : "password"; tg.textContent = show ? "Hide" : "Show"; tg.setAttribute("aria-label", show ? "Hide password" : "Show password"); };
   $("#signin-form", dlg).onsubmit = onAuthSubmit;
 }
+function storageOk() { try { const k = "__grove_t"; localStorage.setItem(k, "1"); localStorage.removeItem(k); return true; } catch (e) { return false; } }
 function focusFirst() { setTimeout(() => { const i = $("#signin-email", dlg)?.value ? $("#signin-pw", dlg) : $("#signin-email", dlg) || $("#signin-pw", dlg); i?.focus(); }, 30); }
 async function onAuthSubmit(e) {
   e.preventDefault();
@@ -147,10 +162,11 @@ async function onAuthSubmit(e) {
   const email = ($("#signin-email", dlg)?.value || "").trim(), pw = $("#signin-pw", dlg)?.value || "";
   const msg = $("#signin-msg", dlg), btn = $("button[type=submit]", dlg);
   const say = (t, cls = "") => { msg.className = "msg " + cls; msg.textContent = t; };
-  if (!m.noEmail && !EMAIL_RE.test(email)) return say("Enter a valid email address.", "err");
+  if (!m.noEmail) { const bad = emailProblem(email); if (bad) return say(bad, "err"); }
   if (m.pw && mode !== "signin" && pw.length < 8) return say("Use a password with at least 8 characters.", "err");
   if (m.pw && !pw) return say("Enter your password.", "err");
   const next = dlg.dataset.next || location.pathname + location.search;
+  if (!storageOk()) return say("This browser is blocking sign-in (private mode or an in-app browser like Messenger or Instagram). Open grovecreators.vercel.app in Chrome or Safari and try again.", "err");
   btn.disabled = true; say("One moment…");
   try {
     if (mode === "signin") { const r = await emailSignIn(email, pw); say(r.demo ? "Demo mode: you're signed in." : "Signed in.", "ok"); setTimeout(() => (location.href = next), 300); return; }
