@@ -1,7 +1,7 @@
 import { PLATFORM_COLORS as PF_COLORS } from "./charts.js";
 import { getQuest, leaderboard, publicSubmissions, myJoins, joinQuest, submitVideo, mySubmissions, questStatus, rewardsSummary, payouts, PLATFORMS, linkFor, myLinkStats } from "./api.js";
 import { TIMEZONE } from "./config.js";
-import { $, $$, esc, safeUrl, num, money, compact, fmtDate, fmtWhen, timeLeft, startsIn, brandDot, mountHeader, openSignIn, toast, REWARD_TYPES, rankLabel, rewardHeadline, coverFor } from "./ui.js";
+import { $, $$, esc, safeUrl, safeMedia, num, money, compact, fmtDate, fmtWhen, timeLeft, startsIn, brandDot, mountHeader, openSignIn, toast, REWARD_TYPES, rankLabel, rewardHeadline, coverFor } from "./ui.js";
 
 const slug = new URLSearchParams(location.search).get("q") || "";
 let Q, USER, JOINED = false;
@@ -90,6 +90,7 @@ function render() {
   $$("[data-tab-link]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); showTab(a.dataset.tabLink, true); }));
   showTab(location.hash.slice(1), false);
   startCountdown(st);
+  animateMascot(); playSamples();
 }
 function chatLines() {
   const out = [];
@@ -102,14 +103,25 @@ function chatLines() {
 }
 const fmtChat = (t) => esc(t).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/\n/g, "<br>");
 function phoneHTML(chat) {
-  const d = D(), name = d.chat_name || Q.brand?.name || "Chat", av = safeUrl(Q.brand?.logo_url) ? Q.brand.logo_url : coverFor(Q);
+  const d = D(), name = d.chat_name || Q.brand?.name || "Chat", av = safeMedia(d.chat_avatar) || safeMedia(Q.brand?.logo_url) || coverFor(Q);
+  const wall = safeMedia(d.chat_wallpaper), mascot = safeMedia(d.mascot_url), mvid = safeMedia(d.mascot_video);
   return `<div class="phone-wrap"><div class="phone" role="img" aria-label="Example chat showing how to join">
-    <div class="phone-screen">
+    <div class="phone-screen"${wall ? ` style="background-image:url('${esc(wall)}')"` : ""}>
       <div class="phone-status" aria-hidden="true"><span>9:41</span><span class="island"></span><span class="ph-icons"><i></i><i></i><i></i></span></div>
       <div class="phone-bar" aria-hidden="true"><span class="back">‹</span><div class="who"><strong>${esc(name)}</strong><span>${esc(d.chat_sub || "bot")}</span></div>${av ? `<img src="${esc(av)}" alt="">` : ""}</div>
       <div class="chat-body">${chat.map((c, i) => `<p class="bubble ${c.me ? "bubble-me" : "bubble-bot"}" style="--d:${0.25 + i * 0.75}s">${fmtChat(c.text)}</p>`).join("")}</div>
       <div class="phone-input" aria-hidden="true"><span class="field">Message</span><span class="mic"></span></div>
-    </div></div></div>`;
+    </div></div>${mascot ? `<img class="hero-mascot" id="hero-mascot" src="${esc(mascot)}" alt="" width="480" height="368"${mvid ? ` data-video="${esc(mvid)}"` : ""}>` : ""}</div>`;
+}
+function animateMascot() {
+  const img = $("#hero-mascot"); if (!img || !img.dataset.video) return;
+  const ua = navigator.userAgent, webkitOnly = /AppleWebKit/.test(ua) && !/(Chrome|Chromium|Edg|OPR)\//.test(ua);
+  const v = document.createElement("video");
+  if (webkitOnly || matchMedia("(prefers-reduced-motion: reduce)").matches || !v.canPlayType('video/webm; codecs="vp9"')) return;
+  Object.assign(v, { className: img.className, muted: true, loop: true, autoplay: true, playsInline: true, poster: img.src, width: 480, height: 368, src: img.dataset.video });
+  v.setAttribute("muted", ""); v.setAttribute("playsinline", ""); v.setAttribute("aria-hidden", "true"); v.style.opacity = "0";
+  v.addEventListener("playing", () => { v.style.opacity = ""; img.remove(); }, { once: true });
+  img.after(v); v.play().catch(() => {});
 }
 function showTab(k, push) {
   if (k === "mylink") k = "submit";
@@ -128,26 +140,52 @@ function startCountdown(st) {
   tick(); TIMER = setInterval(tick, 1000);
 }
 function samplesHTML() {
-  const items = list(D().samples).map((l) => { const [t, u] = l.includes("|") ? l.split("|").map((x) => x.trim()) : ["Sample video", l.trim()]; return { t, u }; }).filter((x) => safeUrl(x.u));
+  const items = list(D().samples).map((l) => { const p = l.split("|").map((x) => x.trim()); return p.length === 1 ? { t: "Sample video", u: p[0] } : { t: p[0], u: p[1], clip: p[2] }; }).filter((x) => safeUrl(x.u) || safeMedia(x.clip));
   if (!items.length) return "";
   const host = (u) => { try { const h = new URL(u).hostname.replace(/^www\./, ""); return { "tiktok.com": "TikTok", "instagram.com": "Instagram", "facebook.com": "Facebook", "youtube.com": "YouTube", "youtu.be": "YouTube", "threads.net": "Threads", "threads.com": "Threads", "x.com": "X" }[h] || h; } catch (e) { return ""; } };
-  return `<section class="samples"><div class="wrap"><h2>Sample videos</h2><p class="intro">Need ideas? Watch what other creators made.</p>
-    <div class="sample-row">${items.map((x) => `<a class="sample" href="${esc(x.u)}" target="_blank" rel="noopener"><span class="play" aria-hidden="true"></span><b>${esc(x.t)}</b><small>Watch on ${esc(host(x.u))}</small></a>`).join("")}</div></div></section>`;
+  return `<section class="samples"><div class="wrap"><h2>Need ideas? Watch these</h2></div>
+    <div class="sample-row" tabindex="0" aria-label="Sample creator videos">${items.map((x) => `<a class="sample ${safeMedia(x.clip) ? "has-clip" : ""}" ${safeUrl(x.u) ? `href="${esc(x.u)}" target="_blank" rel="noopener"` : ""}>
+      ${safeMedia(x.clip) ? `<video data-src="${esc(x.clip)}" muted loop playsinline preload="none" aria-hidden="true"></video>` : '<span class="play" aria-hidden="true"></span>'}
+      <span class="cap"><b>${esc(x.t)}</b>${safeUrl(x.u) ? `<small>Watch on ${esc(host(x.u))}</small>` : ""}</span></a>`).join("")}</div></section>`;
 }
+function playSamples() {
+  const vids = $$(".sample video"); if (!vids.length) return;
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const io = new IntersectionObserver((ents) => ents.forEach((en) => { const v = en.target;
+    if (en.isIntersecting) { if (!v.src) v.src = v.dataset.src; if (!reduce) v.play().catch(() => {}); } else v.pause(); }), { rootMargin: "100px" });
+  vids.forEach((v) => io.observe(v));
+}
+const PERK_ICONS = [`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-2-4-6-3-5 0M12 7c2-4 6-3 5 0"/></svg>`,`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M14.5 9.5c-.5-1-1.5-1.5-2.5-1.5-1.7 0-2.8 1-2.8 2.1 0 2.6 5.6 1.4 5.6 4 0 1.1-1.2 2-2.8 2-1.2 0-2.2-.6-2.6-1.6M12 6.5V8M12 16v1.5"/></svg>`,`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15c-1 1-1.5 3.5-1.5 5.5 2 0 4.5-.5 5.5-1.5M9 15l-3-3c2-6 7-9 14-9 0 7-3 12-9 14zM15 9h.01"/></svg>`,`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5"/></svg>`,`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>`,`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></svg>`];
 function prizesHTML() {
   const rs = Q.rewards || [], d = D(), sum = rewardsSummary(rs);
   const ranked = rs.filter((r) => r.type === "fixed_prize" || (r.type === "physical" && r.rank_from)).sort((a, b) => (a.rank_from || 1) - (b.rank_from || 1));
   const rest = rs.filter((r) => !ranked.includes(r));
   const perks = list(d.perks);
-  return `<h2>${sum.cash ? `${money(sum.cash)} in rewards` : "Rewards"}</h2>
-    <p class="intro">For videos posted ${esc(fmtDate(Q.start_at))} to ${esc(fmtDate(Q.end_at, { year: "numeric" }))}. Rewards are given out after the campaign ends, once the team checks the final numbers.</p>
-    ${!rs.length ? '<p class="muted">Rewards will be announced soon.</p>' : `<div class="prize-ladder">
-      ${ranked.length ? `<article class="prize prize-top"><span class="reward-type">Top creators</span><h3>${Q.rank_by === "signups" ? "Most sign-ups" : "Highest engagement"}</h3>
-        <p class="muted small">${Q.rank_by === "signups" ? "Ranked by sign-ups through your creator link." : "Ranked by total engagement across all your approved videos."}</p>
-        <ul class="podium">${ranked.map((r) => `<li><span>${esc(rankLabel(r) || r.title)}</span><b>${esc(r.type === "physical" ? r.title : money(r.amount, r.currency))}</b></li>`).join("")}</ul></article>` : ""}
-      ${rewardCards(rest)}
-    </div>`}
-    ${perks.length ? `<div class="perks-box"><h3>What every creator gets</h3><ul class="perks">${perks.map((p) => `<li>${esc(p)}</li>`).join("")}</ul></div>` : ""}`;
+  // podium: 2nd, 1st, 3rd
+  const pod = [ranked.find((r) => r.rank_from === 2), ranked.find((r) => r.rank_from === 1), ranked.find((r) => r.rank_from === 3)];
+  const maxAmt = Math.max(1, ...ranked.map((r) => Number(r.amount) || 0));
+  const podium = ranked.length && pod[1] ? `<div class="podium-viz" role="img" aria-label="Top 3 prizes">${pod.map((r, i) => r ? `<div class="pv-col ${i === 1 ? "first" : ""}"><span class="pv-amt">${esc(r.type === "physical" ? r.title : money(r.amount, r.currency))}</span>
+      <span class="pv-bar" style="--h:${Math.round(45 + 55 * ((Number(r.amount) || maxAmt * 0.6) / maxAmt))}%"><b>${r.rank_from}</b></span></div>` : '<div class="pv-col"></div>').join("")}</div>` : "";
+  // where the money goes
+  const parts = [];
+  if (ranked.length) parts.push(["Top 3", ranked.reduce((a, r) => a + (r.type === "fixed_prize" ? Number(r.amount) || 0 : 0), 0)]);
+  rs.filter((r) => r.type === "picked" || r.type === "pool_share").forEach((r) => parts.push([r.title || REWARD_TYPES[r.type], (Number(r.amount) || 0) * (r.type === "picked" ? Number(r.quantity) || 1 : 1)]));
+  const bq = rs.find((r) => r.type === "bounty" && r.quantity); if (bq) parts.push(["Per video", bq.amount * bq.quantity]);
+  const tot = parts.reduce((a, p) => a + p[1], 0);
+  const split = tot && parts.length > 1 ? `<div class="split-viz"><h3>Where the ${money(tot)} goes</h3><div class="split-bar">${parts.map(([l, v], i) => `<span class="c${i}" style="flex:${v}"></span>`).join("")}</div>
+    <ul class="split-legend">${parts.map(([l, v], i) => `<li><i class="c${i}"></i>${esc(l)} <b>${money(v)}</b></li>`).join("")}</ul></div>` : "";
+  // timeline
+  const t0 = new Date(Q.start_at).getTime(), t1 = new Date(Q.end_at).getTime(), pct = Math.max(0, Math.min(100, ((Date.now() - t0) / (t1 - t0)) * 100));
+  const daysLeft = Math.max(0, Math.ceil((t1 - Date.now()) / 86400000));
+  const timeline = `<div class="tl-viz"><div class="tl-head"><span>${esc(fmtDate(Q.start_at))}</span><b>${pct >= 100 ? "Campaign ended" : pct <= 0 ? "Starts soon" : `${daysLeft} day${daysLeft === 1 ? "" : "s"} left to post`}</b><span>${esc(fmtDate(Q.end_at))}</span></div>
+    <div class="tl-bar"><span style="width:${pct.toFixed(1)}%"></span><i style="left:${pct.toFixed(1)}%"></i></div></div>`;
+  return `<h2>${sum.cash ? `${money(sum.cash)} in prizes` : "Rewards"}</h2>
+    ${timeline}
+    ${!rs.length ? '<p class="muted">Rewards will be announced soon.</p>' : `<div class="prize-grid">
+      ${podium ? `<article class="prize-top"><span class="reward-type">Top 3 by ${Q.rank_by === "signups" ? "sign-ups" : "engagement"}</span>${podium}</article>` : ""}
+      <div class="prize-side">${rewardCards(rest)}</div>
+    </div>${split}`}
+    ${perks.length ? `<div class="perks-box"><h3>Every creator also gets</h3><ul class="perk-tiles">${perks.map((p, i) => `<li><span class="pk-ic" aria-hidden="true">${PERK_ICONS[i % 6]}</span>${esc(p)}</li>`).join("")}</ul></div>` : ""}`;
 }
 function rewardCards(rs) {
   return rs.map((r) => {
@@ -184,9 +222,10 @@ function joinHTML() {
     ["Post your video", `Post on ${(Q.platforms || []).map((p) => (PLATFORMS.find(([k]) => k === p) || [p, p])[1]).join(", ") || "your own page"} with your creator link in your bio or caption.`],
     ["Submit it here", "Send your post links in the Submit tab. Approved videos count toward rewards."],
   ];
-  const yt = ytId(d.orientation_url);
+  const emb = embedFor(d.orientation_url);
   return `<h2>How to join</h2>
-    <ol class="steps steps-tight">${steps.map(([t, x]) => `<li><h3>${esc(t)}</h3>${x ? `<p>${esc(x)}</p>` : ""}</li>`).join("")}</ol>
+    <ol class="step-cards">${steps.map(([t, x], i) => `<li><span class="sc-n">${i + 1}</span><h3>${esc(t)}</h3>${x ? `<p>${esc(x)}</p>` : ""}</li>`).join("")}</ol>
+    ${emb ? `<div class="orient"><div><h3>Watch the orientation</h3><p class="muted small">A walkthrough of the campaign and tips for content that performs.</p><p style="margin-top:12px"><a class="btn btn-ghost btn-sm" href="${esc(d.orientation_url)}" target="_blank" rel="noopener">Open in a new tab</a></p></div><div class="video-frame"><iframe src="${esc(emb)}" title="Orientation video" loading="lazy" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe></div></div>` : ""}
     <div class="brief" style="margin-top:36px">
       <div><h3 style="margin-bottom:10px">What to make</h3><div class="brief-text">${esc(Q.brief || "The team will add the brief soon.")}</div>${safeUrl(Q.brief_url) ? `<p style="margin-top:16px"><a class="btn btn-ghost btn-sm" href="${esc(Q.brief_url)}" target="_blank" rel="noopener">Open the full brief</a></p>` : ""}</div>
       <aside class="tagbox">
@@ -196,7 +235,6 @@ function joinHTML() {
         ${safeUrl(Q.brand?.url) ? `<div><h3>About ${esc(Q.brand.name)}</h3><p class="muted small">${esc(Q.brand.tagline || "")} <a href="${esc(Q.brand.url)}" target="_blank" rel="noopener">Visit site</a></p></div>` : ""}
       </aside>
     </div>
-    ${yt ? `<div class="orient"><div><h3>Watch the orientation</h3><p class="muted small">A walkthrough of the campaign and tips for content that performs.</p></div><div class="video-frame"><iframe src="https://www.youtube-nocookie.com/embed/${esc(yt)}" title="Orientation video" loading="lazy" allow="encrypted-media; picture-in-picture" allowfullscreen></iframe></div></div>` : ""}
     ${communityHTML()}`;
 }
 function communityHTML() {
@@ -205,6 +243,7 @@ function communityHTML() {
     <div class="community-btns">${safeUrl(d.telegram_url) ? `<a class="btn btn-tg" href="${esc(d.telegram_url)}" target="_blank" rel="noopener">Telegram group</a>` : ""}${safeUrl(d.whatsapp_url) ? `<a class="btn btn-wa" href="${esc(d.whatsapp_url)}" target="_blank" rel="noopener">WhatsApp group</a>` : ""}</div></div>`;
 }
 const ytId = (u) => { const m = String(u || "").match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/); return m ? m[1] : ""; };
+const embedFor = (u) => { const y = ytId(u); if (y) return `https://www.youtube-nocookie.com/embed/${y}`; const g = String(u || "").match(/drive\.google\.com\/file\/d\/([\w-]+)/); return g ? `https://drive.google.com/file/d/${g[1]}/preview` : ""; };
 function rulesHTML() {
   const d = D(), video = list(d.rules_video), posting = list(Q.rules), not = list(d.rules_not);
   const postingAll = [...posting, `Posted between ${fmtDate(Q.start_at)} and ${fmtDate(Q.end_at, { year: "numeric" })} on a public account`, "Marked as a paid partnership or with #ad", "Submitted through the Submit tab", "Stays public until winners are announced"];

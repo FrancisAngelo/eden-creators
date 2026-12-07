@@ -6,6 +6,8 @@ export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const safeUrl = (u) => (/^https?:\/\//i.test(String(u || "").trim()) ? String(u).trim() : "");
+/* a link or a file that ships with the site (assets/...) */
+export const safeMedia = (u) => { const s = String(u || "").trim(); return /^https?:\/\//i.test(s) || /^assets\/[\w\/.-]+$/.test(s) ? s : ""; };
 export const num = (n) => Number(n || 0).toLocaleString("en-US");
 export const money = (n, cur = CURRENCY) => (cur === "PHP" ? "₱" : cur + " ") + Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 0 });
 export const compact = (n) => Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(Number(n || 0));
@@ -36,7 +38,7 @@ export function startsIn(iso) {
 export function initials(name) { return String(name || "?").trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase(); }
 export function brandDot(b) {
   if (!b) return '<span class="brand-dot">?</span>';
-  return b.logo_url && safeUrl(b.logo_url) ? `<span class="brand-dot"><img src="${esc(b.logo_url)}" alt=""></span>` : `<span class="brand-dot">${esc(initials(b.name).slice(0, 1))}</span>`;
+  return b.logo_url && safeMedia(b.logo_url) ? `<span class="brand-dot"><img src="${esc(b.logo_url)}" alt=""></span>` : `<span class="brand-dot">${esc(initials(b.name).slice(0, 1))}</span>`;
 }
 export function toast(text) {
   const t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); t.textContent = text;
@@ -102,6 +104,8 @@ export async function mountHeader(active) {
              : '<button class="btn btn-sm" type="button" data-signin>Sign in</button>'}
     </div></header>`;
   ensureDialog();
+  const setH = () => document.documentElement.style.setProperty("--hdr", host.offsetHeight + "px");
+  setH(); addEventListener("resize", setH);
   return user;
 }
 let dlg;
