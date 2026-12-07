@@ -452,3 +452,35 @@ dialog.signin::backdrop { background: rgba(0, 0, 0, 0.7); }
 .checks li::before { content: "✓"; position: absolute; left: 0; color: var(--green); font-weight: 700; }
 .crosses li::before { content: "✕"; position: absolute; left: 0; color: var(--bad); font-weight: 700; }
 .crosspost-note { margin-top: 30px; padding: 16px 20px; max-width: 75ch; border-radius: 14px; background: rgba(12,140,226,0.12); border-left: 3px solid var(--blue); }
+
+/* ---------- campaign hero: phone chat demo ---------- */
+.q-strip { display: flex; flex-wrap: wrap; gap: 10px 28px; margin: 26px 0 0; }
+.q-strip div { display: flex; flex-direction: column; }
+.q-strip dt { font-size: 0.78rem; opacity: 0.75; }
+.q-strip dd { margin: 0; font: 700 1.05rem var(--display); }
+.phone-wrap { justify-self: center; width: min(100%, 320px); }
+.phone { background: #0B0B0B; border-radius: 46px; padding: 10px; box-shadow: 0 0 0 1.5px #3a3a3a inset, 0 34px 60px -24px rgba(0,0,0,0.8); }
+.phone-screen { position: relative; overflow: hidden; border-radius: 37px; height: 640px; display: flex; flex-direction: column; background: #E9EFE2; color: #121412; }
+.phone-status { position: relative; display: flex; justify-content: space-between; align-items: center; height: 38px; padding: 4px 26px 0 30px; font-size: 0.8rem; font-weight: 700; background: rgba(255,255,255,0.9); }
+.phone-status .island { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); width: 88px; height: 24px; border-radius: 20px; background: #0B0B0B; }
+.ph-icons { display: inline-flex; gap: 3px; align-items: flex-end; }
+.ph-icons i { display: block; width: 4px; background: #121412; border-radius: 1px; }
+.ph-icons i:nth-child(1) { height: 5px; } .ph-icons i:nth-child(2) { height: 8px; } .ph-icons i:nth-child(3) { height: 11px; }
+.phone-bar { display: flex; align-items: center; gap: 10px; padding: 6px 14px 9px 12px; background: rgba(255,255,255,0.9); border-bottom: 1px solid rgba(0,0,0,0.08); }
+.phone-bar .back { color: #2F80C9; font-size: 1.6rem; line-height: 1; }
+.phone-bar .who { flex: 1; min-width: 0; }
+.phone-bar strong { display: block; font-size: 0.95rem; line-height: 1.15; }
+.phone-bar .who span { font-size: 0.75rem; color: #2F80C9; }
+.phone-bar img { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; }
+.chat-body { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; padding: 10px; overflow: hidden;
+  background: radial-gradient(circle at 20% 20%, rgba(134,198,51,0.25), transparent 50%), radial-gradient(circle at 80% 70%, rgba(12,140,226,0.18), transparent 55%), #DDE8D3; }
+.bubble { margin: 0; padding: 8px 12px; max-width: 84%; font-size: 0.85rem; line-height: 1.4; border-radius: 16px; box-shadow: 0 1px 1px rgba(0,0,0,0.12); opacity: 0; transform: translateY(8px); animation: pop 0.4s ease forwards; animation-delay: var(--d, 0s); }
+.bubble-me { align-self: flex-end; background: #E1FEC6; border-bottom-right-radius: 5px; }
+.bubble-bot { align-self: flex-start; background: #fff; border-bottom-left-radius: 5px; }
+.bubble code { font-family: ui-monospace, Menlo, monospace; font-size: 0.82em; background: rgba(0,0,0,0.07); padding: 1px 5px; border-radius: 5px; }
+@keyframes pop { to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .bubble { animation: none; opacity: 1; transform: none; } }
+.phone-input { display: flex; align-items: center; gap: 8px; padding: 8px 10px 22px; background: rgba(255,255,255,0.92); }
+.phone-input .field { flex: 1; height: 34px; display: flex; align-items: center; padding: 0 12px; border-radius: 18px; border: 1px solid rgba(0,0,0,0.12); background: #fff; color: #9AA0B0; font-size: 0.85rem; }
+.phone-input .mic { width: 34px; height: 34px; border-radius: 50%; background: #2F80C9; flex: none; }
+@media (max-width: 760px) { .phone-wrap { margin-top: 8px; } .phone-screen { height: 600px; } }

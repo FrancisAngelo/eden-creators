@@ -30,6 +30,7 @@ function render() {
     : st === "ended" ? "" : `<button class="btn" type="button" id="join-btn">Join this campaign</button>`;
   const ctaNote = !USER ? "Free. No follower minimum." : JOINED ? "You're in this campaign." : st === "ended" ? "This campaign has ended." : st === "soon" ? "Join now, submit when it opens." : "Free. No follower minimum.";
   const prod = safeUrl(d.cta_url) ? `<a class="btn btn-ghost" href="${esc(d.cta_url)}" target="_blank" rel="noopener">${esc(d.cta_label || "Try " + brand)}</a>` : "";
+  const chat = chatLines();
   const tabs = TABS.filter(([k]) => k !== "can-do" || list(d.caps).length).map(([k, l]) => [k, k === "can-do" ? `What ${brand} can do` : l]);
   $("#quest").innerHTML = `
   ${st !== "ended" ? `<div class="cd-bar" role="timer" aria-live="off"><span>${st === "live" ? "Campaign ends" : "Campaign opens"} ${esc(fmtDate(st === "live" ? Q.end_at : Q.start_at, { year: "numeric" }))}, ${esc(new Date(st === "live" ? Q.end_at : Q.start_at).toLocaleTimeString("en-PH", { timeZone: TIMEZONE, hour: "numeric", minute: "2-digit" }))} (PH time)</span>
@@ -42,8 +43,16 @@ function render() {
         <p class="lede">${esc(Q.summary)}</p>
         <div class="q-actions">${cta}${prod}</div>
         <p class="q-note">${esc(ctaNote)}</p>
+        ${chat.length ? `<dl class="q-strip">
+          ${sum.cash ? `<div><dt>Cash rewards</dt><dd>${money(sum.cash)}</dd></div>` : ""}
+          ${(Q.rewards || []).find((r) => r.type === "bounty") ? `<div><dt>Per approved video</dt><dd>${money((Q.rewards || []).find((r) => r.type === "bounty").amount)}</dd></div>` : ""}
+          ${(Q.rewards || []).find((r) => r.type === "commission") ? `<div><dt>Commission</dt><dd>${Number((Q.rewards || []).find((r) => r.type === "commission").amount)}%</dd></div>` : ""}
+          ${sum.items.length ? `<div><dt>Prizes</dt><dd>${esc(sum.items.join(", "))}</dd></div>` : ""}
+          <div><dt>Dates</dt><dd>${esc(fmtDate(Q.start_at))} to ${esc(fmtDate(Q.end_at, { year: "numeric" }))}</dd></div>
+          <div><dt>Creators joined</dt><dd>${num(Q.stats?.creators)}</dd></div>
+        </dl>` : ""}
       </div>
-      <aside class="q-facts-card">
+      ${chat.length ? phoneHTML(chat) : `<aside class="q-facts-card">
         ${coverFor(Q) ? `<img class="q-cover" src="${esc(coverFor(Q))}" alt="">` : ""}
         <dl>
           ${sum.cash ? `<div><dt>Cash rewards</dt><dd>${money(sum.cash)}</dd></div>` : ""}
@@ -53,7 +62,7 @@ function render() {
           <div><dt>Dates</dt><dd>${esc(fmtDate(Q.start_at))} to ${esc(fmtDate(Q.end_at, { year: "numeric" }))}</dd></div>
           <div><dt>Creators joined</dt><dd>${num(Q.stats?.creators)}</dd></div>
         </dl>
-      </aside>
+      </aside>`}
     </div>
   </section>
   ${samplesHTML()}
@@ -81,6 +90,26 @@ function render() {
   $$("[data-tab-link]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); showTab(a.dataset.tabLink, true); }));
   showTab(location.hash.slice(1), false);
   startCountdown(st);
+}
+function chatLines() {
+  const out = [];
+  list(D().chat).forEach((l) => {
+    const m = l.match(/^(me|you|bot)\s*:\s*(.*)$/i);
+    if (m) out.push({ me: m[1].toLowerCase() !== "bot", text: m[2] });
+    else if (out.length) out[out.length - 1].text += "\n" + l;
+  });
+  return out;
+}
+const fmtChat = (t) => esc(t).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/\n/g, "<br>");
+function phoneHTML(chat) {
+  const d = D(), name = d.chat_name || Q.brand?.name || "Chat", av = safeUrl(Q.brand?.logo_url) ? Q.brand.logo_url : coverFor(Q);
+  return `<div class="phone-wrap"><div class="phone" role="img" aria-label="Example chat showing how to join">
+    <div class="phone-screen">
+      <div class="phone-status" aria-hidden="true"><span>9:41</span><span class="island"></span><span class="ph-icons"><i></i><i></i><i></i></span></div>
+      <div class="phone-bar" aria-hidden="true"><span class="back">‹</span><div class="who"><strong>${esc(name)}</strong><span>${esc(d.chat_sub || "bot")}</span></div>${av ? `<img src="${esc(av)}" alt="">` : ""}</div>
+      <div class="chat-body">${chat.map((c, i) => `<p class="bubble ${c.me ? "bubble-me" : "bubble-bot"}" style="--d:${0.25 + i * 0.75}s">${fmtChat(c.text)}</p>`).join("")}</div>
+      <div class="phone-input" aria-hidden="true"><span class="field">Message</span><span class="mic"></span></div>
+    </div></div></div>`;
 }
 function showTab(k, push) {
   if (k === "mylink") k = "submit";
