@@ -564,6 +564,7 @@ dialog.signin::backdrop { background: rgba(0, 0, 0, 0.7); }
 .post-steps { margin: 22px 0 0; padding-left: 22px; display: grid; gap: 10px; max-width: 70ch; color: var(--ink-2); }
 .post-steps b { color: var(--ink); }
 .steps-h { margin-top: 28px; }
+.steps-h + .tag-card { margin-top: 14px; }
 .start-steps li.done { color: var(--ink-3, #8a8f98); }
 .start-steps li.done b { color: inherit; text-decoration: line-through; }
 .start-steps li.done::marker { content: "✓  "; color: #5E9620; font-weight: 700; }
