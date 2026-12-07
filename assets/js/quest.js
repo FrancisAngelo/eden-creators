@@ -351,12 +351,22 @@ function submitHTML(st) {
 function postHTML(st) {
   const tag = TAG(), brand = Q.brand?.name || "the brand", P = PROFILE || {};
   const accts = SOCIALS.filter(([k]) => String(P[k] || "").trim()).map(([k, l]) => `<li><b>${esc(l)}</b> ${esc(P[k])}</li>`).join("");
+  const acct = Q.details?.tag_account || "@" + String(brand).toLowerCase().replace(/\s+/g, "") + ".ai";
+  const done = (ok) => (ok ? ' class="done"' : "");
   return `<p class="intro">No forms to fill in. Post your video with this hashtag from an account in your Grove profile, and we'll find it.</p>
+    <h3 class="steps-h">How to start</h3>
+    <ol class="post-steps start-steps">
+      <li${done(USER)}><b>Sign in with your email.</b></li>
+      <li${done(profileComplete(PROFILE))}><b>Set up your profile:</b> add a display name and at least one social account.</li>
+      <li${done(JOINED)}><b>Join this campaign.</b></li>
+      <li><b>Post your video</b> following the guideline below.</li>
+    </ol>
+    <h3 class="steps-h">Posting guideline</h3>
     <div class="tag-card"><span class="tag-big">${esc(tag || "#hashtag")}</span><button class="btn" type="button" data-copy-tag>Copy hashtag</button></div>
     <ol class="post-steps">
-      <li><b>Put ${esc(tag)} in your caption</b>, and tag ${esc(Q.details?.tag_account || "@" + String(brand).toLowerCase().replace(/\s+/g, "") + ".ai")}.</li>
-      <li><b>Post from an account in your profile</b> so we can match the video to you.</li>
-      <li><b>Keep the post public</b> until winners are announced. We check for new videos every day.</li>
+      <li>Make sure to <b>put ${esc(tag)} in your caption, and tag ${esc(acct)}</b>. We track posts by this hashtag.</li>
+      <li>Make sure to <b>post from an account in your profile</b> so we can match the video to you.</li>
+      <li>Make sure to <b>keep the post public</b>. We check for new videos every day.</li>
     </ol>
     ${JOINED ? `<div class="accts"><h3>Your accounts</h3>${accts ? `<ul>${accts}</ul>` : '<p class="muted small">No accounts yet.</p>'}<a class="btn btn-ghost btn-sm" href="me.html#profile">Edit profile</a></div>`
       : `<div class="empty" style="margin-top:20px">${st === "ended" ? "This campaign has ended." : "Join the campaign first, so your videos count here."}${!USER ? `<br><button class="btn btn-sm" type="button" data-signin data-next="${esc(location.pathname + location.search)}" style="margin-top:14px">Sign in to join</button>` : st !== "ended" ? '<br><button class="btn btn-sm" type="button" id="join-btn-2" style="margin-top:14px">Join this campaign</button>' : ""}</div>`}
