@@ -49,7 +49,6 @@ function render() {
           ${(Q.rewards || []).find((r) => r.type === "commission") ? `<div><dt>Commission</dt><dd>${Number((Q.rewards || []).find((r) => r.type === "commission").amount)}%</dd></div>` : ""}
           ${sum.items.length ? `<div><dt>Prizes</dt><dd>${esc(sum.items.join(", "))}</dd></div>` : ""}
           <div><dt>Dates</dt><dd>${esc(fmtDate(Q.start_at))} to ${esc(fmtDate(Q.end_at, { year: "numeric" }))}</dd></div>
-          <div><dt>Creators joined</dt><dd>${num(Q.stats?.creators)}</dd></div>
         </dl>` : ""}
       </div>
       ${chat.length ? phoneHTML(chat) : `<aside class="q-facts-card">
@@ -60,7 +59,6 @@ function render() {
           ${(Q.rewards || []).find((r) => r.type === "commission") ? `<div><dt>Commission</dt><dd>${Number((Q.rewards || []).find((r) => r.type === "commission").amount)}%</dd></div>` : ""}
           ${sum.items.length ? `<div><dt>Prizes</dt><dd>${esc(sum.items.join(", "))}</dd></div>` : ""}
           <div><dt>Dates</dt><dd>${esc(fmtDate(Q.start_at))} to ${esc(fmtDate(Q.end_at, { year: "numeric" }))}</dd></div>
-          <div><dt>Creators joined</dt><dd>${num(Q.stats?.creators)}</dd></div>
         </dl>
       </aside>`}
     </div>
@@ -144,9 +142,11 @@ function samplesHTML() {
   if (!items.length) return "";
   const host = (u) => { try { const h = new URL(u).hostname.replace(/^www\./, ""); return { "tiktok.com": "TikTok", "instagram.com": "Instagram", "facebook.com": "Facebook", "youtube.com": "YouTube", "youtu.be": "YouTube", "threads.net": "Threads", "threads.com": "Threads", "x.com": "X" }[h] || h; } catch (e) { return ""; } };
   return `<section class="samples"><div class="wrap"><h2>Need ideas? Watch these</h2></div>
-    <div class="sample-row" tabindex="0" aria-label="Sample creator videos">${items.map((x) => `<a class="sample ${safeMedia(x.clip) ? "has-clip" : ""}" ${safeUrl(x.u) ? `href="${esc(x.u)}" target="_blank" rel="noopener"` : ""}>
+    <div class="marquee" aria-label="Sample creator videos"><ul class="marquee-track" style="--dur:${Math.max(30, items.length * 6)}s">${items.map((x) => `<li class="sample ${safeMedia(x.clip) ? "has-clip" : ""}"><a ${safeUrl(x.u) ? `href="${esc(x.u)}" target="_blank" rel="noopener"` : ""} aria-label="${esc(x.t)}">
       ${safeMedia(x.clip) ? `<video data-src="${esc(x.clip)}" muted loop playsinline preload="none" aria-hidden="true"></video>` : '<span class="play" aria-hidden="true"></span>'}
-      <span class="cap"><b>${esc(x.t)}</b>${safeUrl(x.u) ? `<small>Watch on ${esc(host(x.u))}</small>` : ""}</span></a>`).join("")}</div></section>`;
+      <span class="cap"><b>${esc(x.t)}</b>${safeUrl(x.u) ? `<small>Watch on ${esc(host(x.u))}</small>` : ""}</span></a></li>`).join("")}${items.map((x) => `<li aria-hidden="true" class="sample ${safeMedia(x.clip) ? "has-clip" : ""}"><a ${safeUrl(x.u) ? `href="${esc(x.u)}" target="_blank" rel="noopener"` : ""} aria-label="${esc(x.t)}">
+      ${safeMedia(x.clip) ? `<video data-src="${esc(x.clip)}" muted loop playsinline preload="none" aria-hidden="true"></video>` : '<span class="play" aria-hidden="true"></span>'}
+      <span class="cap"><b>${esc(x.t)}</b>${safeUrl(x.u) ? `<small>Watch on ${esc(host(x.u))}</small>` : ""}</span></a></li>`).join("")}</ul></div></section>`;
 }
 function playSamples() {
   const vids = $$(".sample video"); if (!vids.length) return;
@@ -192,7 +192,7 @@ function rewardCards(rs) {
     const desc = r.description || {
       fixed_prize: "For the creator with the most engagement.",
       pool_share: "Split across every approved creator by their share of total engagement.",
-      bounty: `Paid for every approved video${r.quantity ? `, up to ${num(r.quantity)} videos in total` : ""}.`,
+      bounty: r.quantity ? `Paid for each approved video until ${num(r.quantity)} videos are paid. After that, your videos still count toward the top prizes.` : "Paid for every approved video.",
       commission: "On eligible payments from people who sign up through your creator link.",
       signup_bounty: `Paid for every sign-up through your creator link${r.quantity ? `, up to ${num(r.quantity)} sign-ups in total` : ""}.`,
       physical: "For the creator with the most engagement.",
@@ -202,9 +202,10 @@ function rewardCards(rs) {
       ${r.type === "physical" && safeUrl(r.image_url) ? `<img src="${esc(r.image_url)}" alt="${esc(r.title)}" loading="lazy">` : ""}
       <span class="reward-type">${esc(REWARD_TYPES[r.type] || "Reward")}${rankLabel(r) ? ", " + esc(rankLabel(r)) : ""}</span>
       <span class="reward-value">${esc(rewardHeadline(r))}</span>
-      ${r.type !== "physical" && r.title ? `<span class="reward-title">${esc(r.title)}</span>` : ""}
+      ${r.type !== "physical" && r.title && r.title !== REWARD_TYPES[r.type] ? `<span class="reward-title">${esc(r.title)}</span>` : ""}
       ${r.type === "physical" && r.amount ? `<span class="faint small">Worth about ${money(r.amount, r.currency)}</span>` : ""}
       <p>${esc(desc)}</p>
+      ${r.type === "bounty" && r.quantity ? `<div class="spots"><div class="spots-bar"><span id="spots-fill" style="width:0%"></span></div><span class="small" id="spots-text">${num(r.quantity)} paid spots</span></div>` : ""}
     </article>`;
   }).join("");
 }
@@ -258,7 +259,7 @@ function faqHTML() {
   const qa = [
     ["Who can join? Do I need a lot of followers?", "Anyone who makes content can join. There's no follower requirement, and it's free."],
     ["How are the top creators picked?", Q.rank_by === "signups" ? "We count sign-ups through each creator's link. The creators with the most sign-ups win the ranked prizes." : "We add up the views, likes, comments, shares, and saves across all your approved videos posted during the campaign. The highest totals win the ranked prizes."],
-    ...(t.has("bounty") ? [["How does pay per video work?", `Every approved video earns ${money(rs.find((r) => r.type === "bounty").amount)}${rs.find((r) => r.type === "bounty").quantity ? `, up to ${num(rs.find((r) => r.type === "bounty").quantity)} videos in total across the campaign` : ""}. Low-effort or off-brief videos aren't approved.`]] : []),
+    ...(t.has("bounty") ? [["How does pay per video work?", `Every approved video earns ${money(rs.find((r) => r.type === "bounty").amount)}${rs.find((r) => r.type === "bounty").quantity ? `, first come first served, until ${num(rs.find((r) => r.type === "bounty").quantity)} videos are paid across the campaign. After that, approved videos still count toward the top prizes` : ""}. Low-effort or off-brief videos aren't approved.`]] : []),
     ...(t.has("commission") ? [["How does the commission work?", `You earn ${Number(rs.find((r) => r.type === "commission").amount)}% on eligible payments from people who join through your creator link.`]] : []),
     ...(t.has("picked") ? [["How do the bonus prizes work?", rs.filter((r) => r.type === "picked").map((r) => `${r.title || "Bonus prize"}: ${r.description || "picked by the team"}`).join(" ")]] : []),
     ["If I post the same video on several platforms, does it count more than once?", "No, it counts as one entry. Views and engagement from every platform are added together, so cross-posting still helps your total."],
@@ -296,6 +297,10 @@ async function loadBoard() {
         <span class="num extra">${showSignups && !bySignups ? `${num(b.signups || 0)}<small>sign-ups</small>` : `${compact(b.views)}<small>views</small>`}</span>
         <span class="num">${bySignups ? num(b.signups || 0) : num(b.engagement)}<small>${showEarn && earn ? `<span class="earn">est. ${esc(earn)}</span>` : bySignups ? "sign-ups" : "engagement"}</small></span></li>`;
     }).join("") : `<li class="lb-empty">${questStatus(Q) === "soon" ? "The leaderboard opens when the campaign starts." : "No approved videos yet. Be the first on the board."}</li>`;
+    const bq = (Q.rewards || []).find((r) => r.type === "bounty" && r.quantity);
+    if (bq && $("#spots-text")) { const used = Math.min(bq.quantity, board.reduce((a, b) => a + (Number(b.videos) || 0), 0)), left = bq.quantity - used;
+      $("#spots-fill").style.width = (used / bq.quantity * 100).toFixed(1) + "%";
+      $("#spots-text").textContent = left ? `${num(left)} of ${num(bq.quantity)} paid spots left` : "All paid spots are taken. Videos still count toward the top prizes."; }
     const last = board.reduce((a, b) => (b.checked_at && b.checked_at > a ? b.checked_at : a), "");
     if (last) $("#lb-foot").textContent = `Last checked ${fmtWhen(last)}. Numbers are verified by the team before rewards go out.`;
   } catch (e) { console.error(e); $("#lb").innerHTML = '<li class="lb-empty">The leaderboard couldn\'t load. Refresh to try again.</li>'; }

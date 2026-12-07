@@ -543,3 +543,17 @@ dialog.signin::backdrop { background: rgba(0, 0, 0, 0.7); }
 .step-cards h3 { font-size: 1rem; }
 .step-cards p { margin-top: 6px; color: var(--ink-2); font-size: 0.88rem; line-height: 1.45; }
 .orient { margin-top: 28px; }
+
+/* ---------- auto-sliding sample videos ---------- */
+.marquee { margin-top: 18px; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); }
+.marquee-track { list-style: none; margin: 0; padding: 4px 0 10px; display: flex; gap: 14px; width: max-content; animation: marquee var(--dur, 70s) linear infinite; }
+.marquee:hover .marquee-track, .marquee:focus-within .marquee-track { animation-play-state: paused; }
+@keyframes marquee { to { transform: translateX(calc(-50% - 7px)); } }
+.marquee .sample { flex: none; width: 210px; aspect-ratio: 9 / 16; border-radius: 18px; position: relative; overflow: hidden; border: 1px solid var(--line); background: linear-gradient(170deg, rgba(134,198,51,0.22), #151515); }
+.marquee .sample a { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; text-decoration: none; color: #fff; }
+@media (prefers-reduced-motion: reduce) { .marquee-track { animation: none; } .marquee { overflow-x: auto; } }
+@media (max-width: 600px) { .marquee .sample { width: 160px; } }
+.spots { margin-top: 10px; }
+.spots-bar { height: 8px; border-radius: 99px; background: var(--card-2); overflow: hidden; }
+.spots-bar span { display: block; height: 100%; background: var(--green); border-radius: 99px; transition: width 0.6s ease; }
+.spots .small { display: block; margin-top: 6px; color: var(--ink); font-weight: 600; }
