@@ -1,4 +1,4 @@
-import { admin, isAdmin, questStatus, rewardsSummary, payouts, PLATFORMS, DEMO, resetDemo, signInWithPassword, signOut } from "./api.js";
+import { admin, isAdmin, normHandle, normLink, SOCIALS, questStatus, rewardsSummary, payouts, PLATFORMS, DEMO, resetDemo, signInWithPassword, signOut } from "./api.js";
 import { TIMEZONE } from "./config.js";
 import { columnChart, lineChart, barList, compactNum, PLATFORM_COLORS, SINGLE } from "./charts.js";
 import { $, $$, esc, safeUrl, num, money, compact, fmtDate, fmtWhen, mountHeader, toast, REWARD_TYPES, rankLabel, rewardHeadline } from "./ui.js";
@@ -17,7 +17,7 @@ function oddEng(list) {
   return [...out];
 }
 const engTotal = (list) => (list || []).reduce((a, e) => a + METRICS.reduce((x, k) => x + (Number(e[k]) || 0), 0), 0);
-const TABS = [["overview", "Overview"], ["insights", "What's working"], ["review", "Review videos"], ["quests", "Campaigns"], ["engagement", "Engagement"], ["signups", "Sign-ups"], ["payouts", "Payouts"], ["brands", "Brands"], ["creators", "Creators"], ["team", "Team"]];
+const TABS = [["overview", "Overview"], ["insights", "What's working"], ["review", "Review videos"], ["import", "Import posts"], ["quests", "Campaigns"], ["engagement", "Engagement"], ["signups", "Sign-ups"], ["payouts", "Payouts"], ["brands", "Brands"], ["creators", "Creators"], ["team", "Team"]];
 let S = { tab: "overview", brands: [], quests: [], subs: [], creators: [], joins: [], links: [], editQuest: null, review: { quest: "", status: "pending", q: "", ads: false }, engQuest: "", payQuest: "", sigQuest: "", ov: { period: "week", quest: "", brand: "", metric: "engagement" }, events: null };
 const linkRow = (questId, userId) => S.links.find((l) => l.quest_id === questId && l.user_id === userId) || { clicks: 0, signups: 0, purchases: 0, ref_code: "" };
 const questSignups = (questId) => S.links.filter((l) => l.quest_id === questId).reduce((a, l) => a + Number(l.signups || 0), 0);
@@ -59,7 +59,7 @@ function show(tab) {
   S.tab = TABS.some(([k]) => k === tab) ? tab : "overview";
   $$(".a-tabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === S.tab));
   try { history.replaceState(null, "", "#" + S.tab); } catch (e) {}
-  ({ overview, insights, review, quests, engagement, signups, payoutsTab, brands, creators, team })[S.tab === "payouts" ? "payoutsTab" : S.tab]();
+  ({ overview, insights, review, import: importTab, quests, engagement, signups, payoutsTab, brands, creators, team })[S.tab === "payouts" ? "payoutsTab" : S.tab]();
 }
 const questName = (id) => (S.quests.find((q) => q.id === id) || {}).title || "Unknown campaign";
 const qOptions = (sel, all) => (all ? `<option value="">All campaigns</option>` : "") + S.quests.map((q) => `<option value="${esc(q.id)}" ${q.id === sel ? "selected" : ""}>${esc(q.brand?.name || "")}: ${esc(q.title)}${q.published ? "" : " (draft)"}</option>`).join("");
@@ -412,6 +412,11 @@ function editorHTML(q) {
     <div class="add-rw">${Object.entries(REWARD_TYPES).filter(([k]) => k !== "bounty").map(([k, l]) => `<button class="btn btn-ghost btn-sm" type="button" data-add="${k}">Add ${l.toLowerCase()}</button>`).join("")}
       <button class="btn btn-sm" type="button" id="preset-onnit">Use the Onnit prize setup</button></div>
 
+    <h3 style="margin:26px 0 6px">How creators take part</h3>
+    <div class="row2">
+      <div class="field"><label for="d-mode">Entries</label><select id="d-mode" data-d="mode"><option value="">Creators submit their video links</option><option value="hashtag" ${d.mode === "hashtag" ? "selected" : ""}>Hashtag only: we import the posts</option></select><span class="hint">Hashtag only removes the submit form. Creators post with the first hashtag above, and you add their posts in Import posts.</span></div>
+      <div class="field"><label for="d-tagacct">Account to tag (optional)</label><input id="d-tagacct" data-d="tag_account" value="${esc(d.tag_account || "")}" placeholder="@onnit.ai"></div>
+    </div>
     <h3 style="margin:26px 0 6px">Campaign page details</h3><p class="hint">All optional. Anything you fill in gets its own tab on the campaign page; empty parts fall back to sensible defaults.</p>
     <div class="row2">
       <div class="field"><label for="d-cta-label">Product button text</label><input id="d-cta-label" data-d="cta_label" value="${esc(d.cta_label || "")}" placeholder="Start with Onnit"></div>
@@ -494,6 +499,76 @@ function bindEditor() {
       const id = await admin.saveQuest(data, rewards);
       await load(); S.editQuest = JSON.parse(JSON.stringify(S.quests.find((x) => x.id === id))); quests(); toast("Campaign saved");
     } catch (ex) { msg.className = "msg err"; msg.textContent = "Couldn't save: " + ex.message; btn.disabled = false; }
+  };
+}
+
+/* ---------------- Import posts (hashtag campaigns) ---------------- */
+function parseCSV(text) {
+  const rows = []; let row = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === "," || ch === "\t") { row.push(cell); cell = ""; }
+    else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+    else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((r) => r.some((c) => c.trim()));
+}
+const COLS = { url: ["url", "link", "post url", "post link", "video url", "permalink", "post"], handle: ["handle", "username", "user", "author", "account", "creator", "profile", "owner"],
+  platform: ["platform", "network", "source", "channel"], title: ["caption", "title", "text", "description"], posted_on: ["date", "posted", "posted on", "post date", "created", "published", "timestamp"],
+  views: ["views", "plays", "video views", "impressions"], likes: ["likes", "reactions", "hearts"], comments: ["comments"], shares: ["shares"], saves: ["saves", "bookmarks", "favorites"] };
+const platformOf = (u) => (/tiktok\.com/i.test(u) ? "tiktok" : /instagram\.com/i.test(u) ? "instagram" : /(facebook\.com|fb\.watch|fb\.com)/i.test(u) ? "facebook" : /threads\.(net|com)/i.test(u) ? "threads" : /(youtube\.com|youtu\.be)/i.test(u) ? "youtube" : /(x\.com|twitter\.com)/i.test(u) ? "x" : "");
+function readExport(text) {
+  const rows = parseCSV(text); if (rows.length < 2) return [];
+  const head = rows[0].map((h) => h.trim().toLowerCase());
+  const idx = Object.fromEntries(Object.entries(COLS).map(([k, names]) => [k, head.findIndex((h) => names.includes(h)) >= 0 ? head.findIndex((h) => names.includes(h)) : head.findIndex((h) => names.some((n) => h.includes(n)))]));
+  const n = (v) => { const x = String(v || "").replace(/[, ]/g, "").trim(); if (!x) return ""; const m = x.match(/^([\d.]+)([kKmM]?)$/); return m ? Math.round(Number(m[1]) * ({ k: 1e3, m: 1e6 }[m[2].toLowerCase()] || 1)) : ""; };
+  return rows.slice(1).map((r) => {
+    const get = (k) => (idx[k] >= 0 ? String(r[idx[k]] || "").trim() : "");
+    const url = get("url"), plat = (get("platform").toLowerCase().replace(/\s/g, "") || platformOf(url)).replace("twitter", "x");
+    let date = get("posted_on"); const d = date ? new Date(date) : null; date = d && !isNaN(d) ? d.toLocaleDateString("en-CA", { timeZone: "Asia/Manila" }) : "";
+    let handle = normHandle(get("handle")); if (!handle && /tiktok\.com\/@/i.test(url)) handle = normHandle(url);
+    return { url: /^https?:\/\//i.test(url) ? url : url ? "https://" + url : "", platform: PLATFORMS.some(([k]) => k === plat) ? plat : platformOf(url), handle, title: get("title").replace(/\s+/g, " ").slice(0, 120), posted_on: date,
+      views: n(get("views")), likes: n(get("likes")), comments: n(get("comments")), shares: n(get("shares")), saves: n(get("saves")) };
+  }).filter((r) => r.url);
+}
+function matchCreator(r) {
+  if (!r.handle) return null;
+  const same = (p, k) => p[k] && normHandle(p[k]) === r.handle;
+  return S.creators.find((p) => same(p, r.platform)) || S.creators.find((p) => SOCIALS.some(([k]) => same(p, k))) || null;
+}
+function importTab() {
+  if (!S.impQuest) S.impQuest = (S.quests.find((q) => q.details?.mode === "hashtag" && q.published) || S.quests.find((q) => q.published) || S.quests[0] || {}).id || "";
+  const q = S.quests.find((x) => x.id === S.impQuest);
+  $("#panel").innerHTML = `<section class="card"><h2>Import posts</h2>
+    <p class="hint">For hashtag campaigns, creators don't submit anything. Export the posts that used ${q?.hashtags?.length ? `<b>${esc(q.hashtags.join(" "))}</b>` : "the campaign hashtag"} (for example from Onnit), then paste the file here. Each post is matched to a creator by the social handle in their Grove profile and added to Review videos. Posts you've already imported just get their numbers updated.</p>
+    <div class="toolbar"><select id="imp-q">${qOptions(S.impQuest)}</select><label class="btn btn-ghost btn-sm" style="cursor:pointer">Choose CSV file<input type="file" id="imp-file" accept=".csv,.tsv,text/csv,text/plain" hidden></label></div>
+    <div class="field" style="margin-top:12px"><label for="imp-text">Or paste the export (CSV, first row is the column names)</label><textarea id="imp-text" rows="6" placeholder="url,username,platform,date,views,likes,comments,shares,saves,caption"></textarea>
+      <span class="hint">Column names are read loosely: link/url, username/handle/author, date, views/plays, likes, comments, shares, saves, caption. Platform is worked out from the link if there's no column for it.</span></div>
+    <button class="btn" id="imp-read" type="button">Check the posts</button>
+    <div id="imp-out" style="margin-top:18px"></div></section>`;
+  $("#imp-q").onchange = (e) => { S.impQuest = e.target.value; importTab(); };
+  $("#imp-file").onchange = async (e) => { const f = e.target.files[0]; if (f) { $("#imp-text").value = await f.text(); $("#imp-read").click(); } };
+  $("#imp-read").onclick = () => {
+    const rows = readExport($("#imp-text").value), out = $("#imp-out");
+    if (!rows.length) { out.innerHTML = '<p class="msg err">No posts found. Check that the first row has column names and there\'s a column with the post link.</p>'; return; }
+    const known = new Set(S.subs.filter((x) => x.quest_id === S.impQuest).flatMap((x) => PLATFORMS.map(([k]) => x[k]).filter(Boolean).map(normLink)));
+    rows.forEach((r) => { r.creator = matchCreator(r); r.exists = known.has(normLink(r.url)); });
+    const ok = rows.filter((r) => r.creator), miss = rows.filter((r) => !r.creator);
+    out.innerHTML = `<div class="tiles"><div class="tile"><div class="l">Posts in the file</div><div class="v">${num(rows.length)}</div></div><div class="tile"><div class="l">Matched to a creator</div><div class="v">${num(ok.length)}</div><div class="s">${num(ok.filter((r) => r.exists).length)} already imported, numbers will update</div></div><div class="tile"><div class="l">No matching creator</div><div class="v">${num(miss.length)}</div><div class="s">Not on Grove yet, or the handle isn't in their profile</div></div></div>
+      <div class="tbl-wrap" style="margin-top:14px"><table class="tbl"><thead><tr><th>Creator</th><th>Post</th><th>Posted</th><th class="r">Views</th><th class="r">Likes</th><th class="r">Comments</th><th class="r">Shares</th><th class="r">Saves</th><th></th></tr></thead><tbody>
+      ${rows.map((r) => `<tr><td>${r.creator ? `<b>${esc(r.creator.display_name || r.creator.email)}</b>` : `<span class="flag">No match</span>`}<div class="faint small">@${esc(r.handle || "unknown")}</div></td><td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc((PLATFORMS.find(([k]) => k === r.platform) || ["", "Link"])[1])}</a><div class="faint small">${esc(r.title.slice(0, 50))}</div></td><td class="small">${esc(r.posted_on || "–")}</td>
+        ${["views", "likes", "comments", "shares", "saves"].map((m) => `<td class="r">${r[m] === "" ? "–" : num(r[m])}</td>`).join("")}<td class="small faint">${r.creator ? (r.exists ? "Update numbers" : "New") : "Skipped"}</td></tr>`).join("")}
+      </tbody></table></div>
+      ${ok.length ? `<div style="display:flex;gap:12px;align-items:center;margin-top:14px"><button class="btn" id="imp-go" type="button">Import ${num(ok.length)} post${ok.length === 1 ? "" : "s"}</button><span class="msg" id="imp-msg"></span></div>` : ""}
+      ${miss.length ? `<p class="hint" style="margin-top:10px">Unmatched posts are skipped. Ask those creators to sign in and add that account to their Grove profile, then import again.</p>` : ""}`;
+    const go = $("#imp-go"); if (go) go.onclick = async () => {
+      go.disabled = true; $("#imp-msg").className = "msg"; $("#imp-msg").textContent = "Importing…";
+      try { const res = await admin.importPosts(S.impQuest, ok.map((r) => ({ ...r, user_id: r.creator.id }))); await load(); toast(`${res.added} new, ${res.updated} updated`); $("#imp-msg").className = "msg ok"; $("#imp-msg").textContent = `Done: ${res.added} new posts in Review videos, ${res.updated} updated.`; }
+      catch (e) { go.disabled = false; $("#imp-msg").className = "msg err"; $("#imp-msg").textContent = "Couldn't import: " + e.message; }
+    };
   };
 }
 
@@ -700,7 +775,7 @@ function creators() {
     }).join("") || '<tr><td colspan="8" class="faint">No creators yet.</td></tr>';
   };
   draw(); $("#cr-q").oninput = draw;
-  $("#cr-csv").onclick = () => csv([["Name", "Email", "Handle", "TikTok", "Instagram", "Facebook", "YouTube", "Threads", "X", "City", "Quests", "Videos"], ...rows.map((r) => [r.p.display_name, r.p.email, r.p.handle, r.p.tiktok, r.p.instagram, r.p.facebook, r.p.youtube, r.p.threads, r.p.x, r.p.city, r.quests, r.subs.length])], "grove.csv");
+  $("#cr-csv").onclick = () => csv([["Name", "Email", "Handle", "TikTok", "Instagram", "Facebook", "YouTube", "Threads", "X", "Quests", "Videos"], ...rows.map((r) => [r.p.display_name, r.p.email, r.p.handle, r.p.tiktok, r.p.instagram, r.p.facebook, r.p.youtube, r.p.threads, r.p.x, r.quests, r.subs.length])], "grove.csv");
 }
 
 /* ---------------- Team ---------------- */

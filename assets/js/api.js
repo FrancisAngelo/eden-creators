@@ -353,7 +353,7 @@ export async function myProfile() {
 export async function saveProfile(fields) {
   const u = await getUser(); if (!u) throw new Error("Sign in first.");
   const clean = {};
-  ["display_name", "handle", "tiktok", "instagram", "facebook", "youtube", "threads", "x", "city"].forEach((k) => { if (k in fields) clean[k] = String(fields[k] || "").trim() || (k === "display_name" ? "" : null); });
+  ["display_name", "handle", "tiktok", "instagram", "facebook", "youtube", "threads", "x"].forEach((k) => { if (k in fields) clean[k] = String(fields[k] || "").trim() || (k === "display_name" ? "" : null); });
   if (clean.handle) clean.handle = clean.handle.replace(/^@/, "").toLowerCase();
   if (DEMO) { Object.assign(db().profiles.find((p) => p.id === u.id), clean); save(); return; }
   const c = await client();
@@ -366,8 +366,16 @@ export async function myJoins() {
   const c = await client();
   return must(await c.from("quest_joins").select("*").eq("user_id", u.id));
 }
+/* A creator can join campaigns once they have a name and at least one social account, so we can match their posts. */
+export const SOCIALS = [["tiktok", "TikTok"], ["instagram", "Instagram"], ["facebook", "Facebook"], ["threads", "Threads"], ["youtube", "YouTube"], ["x", "X"]];
+export const profileComplete = (p) => !!(p && String(p.display_name || "").trim() && SOCIALS.some(([k]) => String(p[k] || "").trim()));
+/* "@Juana.Cruz", "tiktok.com/@juana.cruz", "https://www.instagram.com/juana.cruz/" -> "juana.cruz" */
+export const normHandle = (h) => { let s = String(h || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/[?#].*$/, "").replace(/\/+$/, "");
+  if (s.includes("/")) { const parts = s.split("/").filter(Boolean); const at = parts.find((x) => x.startsWith("@")); s = at || (parts.length > 1 ? parts[1] : parts[0]); }
+  return s.replace(/^@/, ""); };
 export async function joinQuest(questId, referral) {
   const u = await getUser(); if (!u) throw new Error("Sign in first.");
+  if (!profileComplete(await myProfile())) throw new Error("Set up your profile first: your name and at least one social account.");
   if (DEMO) {
     const d = db(), q = d.quests.find((x) => x.id === questId);
     if (!q || questStatus(q) === "ended") throw new Error("This campaign isn't open.");
@@ -511,6 +519,24 @@ export const admin = {
       ...Object.fromEntries(METRICS.map((k) => [k, r[k] === "" || r[k] == null ? null : Math.max(0, Math.round(Number(r[k])))])) }));
     if (DEMO) { const d = db(); clean.forEach((r) => d.engagement.push({ id: d.seq++, checked_at: new Date().toISOString(), ...r })); save(); return; }
     const c = await client(); must(await c.from("engagement").insert(clean));
+  },
+  /* Add posts found through the campaign hashtag (e.g. an Onnit export). rows: { user_id, platform, url, title, posted_on, views, likes, comments, shares, saves } */
+  async importPosts(questId, rows) {
+    let added = 0, updated = 0;
+    const subs = await this.submissions({ questId });
+    for (const r of rows) {
+      const key = normLink(r.url);
+      let sub = subs.find((s) => PLATFORMS.some(([k]) => s[k] && normLink(s[k]) === key));
+      if (!sub) {
+        const row = { quest_id: questId, user_id: r.user_id, title: String(r.title || "Video").slice(0, 120), posted_on: r.posted_on || new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" }), status: "pending", ad_permission: false };
+        PLATFORMS.forEach(([k]) => (row[k] = k === r.platform ? r.url : null));
+        if (DEMO) { const d = db(); sub = { id: uid(), admin_note: "", created_at: new Date().toISOString(), reviewed_at: null, ...row }; d.submissions.push(sub); save(); }
+        else { const c = await client(); sub = { ...row, id: must(await c.from("submissions").insert(row).select("id").single()).id }; }
+        subs.push(sub); added++;
+      } else updated++;
+      if (METRICS.some((m) => r[m] !== "" && r[m] != null)) await this.addEngagement([{ submission_id: sub.id, platform: r.platform, source: "import", ...Object.fromEntries(METRICS.map((m) => [m, r[m]])) }]);
+    }
+    return { added, updated };
   },
   async creators() {
     if (DEMO) { const d = db(); return d.profiles.filter((p) => p.id !== "demo-user" || d.joins.some((j) => j.user_id === p.id)).map((p) => ({ ...p })); }

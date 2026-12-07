@@ -125,14 +125,13 @@ function linksTab() {
 function profileTab() {
   const profile = D.profile;
   $("#me-panel").innerHTML = `<div class="form-card" style="max-width:620px">
-      <p class="muted small" style="margin-bottom:18px">Your display name shows on leaderboards. Your socials help the team review your videos.</p>
+      <p class="muted small" style="margin-bottom:18px">Your display name shows on leaderboards. Add the accounts you post from: we find your campaign videos by these handles, so you need at least one before you can join a campaign.</p>
       <form id="profile-form">
         <div class="row2">
           <div class="field"><label for="p-name">Display name</label><input id="p-name" name="display_name" maxlength="60" value="${esc(profile.display_name || "")}" required><span class="hint">Shown publicly, e.g. "Juana D."</span></div>
           <div class="field"><label for="p-handle">Creator handle</label><input id="p-handle" name="handle" maxlength="31" value="${esc(profile.handle || "")}" placeholder="yourname"><span class="hint">Letters, numbers, dots, underscores.</span></div>
         </div>
         <div class="row2">${SOCIALS.map(([k, l, ph]) => `<div class="field"><label for="p-${k}">${l}</label><input id="p-${k}" name="${k}" value="${esc(profile[k] || "")}" placeholder="${ph}"></div>`).join("")}</div>
-        <div class="field"><label for="p-city">City</label><input id="p-city" name="city" maxlength="60" value="${esc(profile.city || "")}"></div>
         <p class="faint small" style="margin-bottom:14px">Signed in as ${esc(profile.email)}</p>
         <button class="btn" type="submit">Save profile</button>
         <button class="btn btn-ghost" type="button" id="signout" style="margin-left:6px">Sign out</button>
@@ -142,6 +141,7 @@ function profileTab() {
   $("#profile-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const fd = Object.fromEntries(new FormData(e.target).entries()), msg = $("#p-msg");
+    if (!String(fd.display_name || "").trim() || !["tiktok", "instagram", "facebook", "threads", "youtube", "x"].some((k) => String(fd[k] || "").trim())) { msg.className = "msg err"; msg.textContent = "Add your display name and at least one social account."; return; }
     if (fd.handle && !/^@?[a-zA-Z0-9_.]{2,30}$/.test(fd.handle)) { msg.className = "msg err"; msg.textContent = "Handles use 2 to 30 letters, numbers, dots, or underscores."; return; }
     try { await saveProfile(fd); Object.assign(D.profile, fd); msg.className = "msg ok"; msg.textContent = "Profile saved."; toast("Profile saved"); }
     catch (err) { msg.className = "msg err"; msg.textContent = /handle/.test(err.message) ? "That handle is taken. Try another." : "Couldn't save. Try again."; }
