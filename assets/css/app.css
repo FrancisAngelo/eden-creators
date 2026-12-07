@@ -607,3 +607,7 @@ dialog.signin::backdrop { background: rgba(0, 0, 0, 0.7); }
 .consent { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 14px; font-size: .9rem; color: var(--ink-2); line-height: 1.5; }
 .consent input { margin-top: 4px; accent-color: var(--green); width: 16px; height: 16px; flex: none; }
 .consent a { color: var(--green); }
+.mfa-steps { margin: 20px 0 0; padding-left: 20px; display: grid; gap: 14px; color: var(--ink-2); line-height: 1.6; }
+.mfa-qr { margin: 12px 0; width: 204px; padding: 12px; background: #fff; border-radius: 12px; }
+.mfa-qr img { display: block; }
+.mfa-secret { display: inline-block; margin-top: 6px; padding: 4px 8px; border-radius: 6px; background: var(--card); border: 1px solid var(--line); color: var(--ink); font-size: .9rem; word-break: break-all; }

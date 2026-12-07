@@ -379,6 +379,38 @@ export async function signOut() {
   if (DEMO) { db().session = null; save(); return; }
   const c = await client(); await c.auth.signOut();
 }
+/* Admin two-step login (authenticator app codes) */
+export async function adminListed() {
+  if (DEMO) return isAdmin();
+  const c = await client();
+  const { data, error } = await c.rpc("admin_listed");
+  return !error && data === true;
+}
+export async function mfaState() {
+  if (DEMO) return { level: "aal2" };
+  const c = await client();
+  const { data: aal } = await c.auth.mfa.getAuthenticatorAssuranceLevel();
+  const { data: f } = await c.auth.mfa.listFactors();
+  const all = (f?.all || []).filter((x) => x.factor_type === "totp");
+  return { level: aal?.currentLevel, verified: all.filter((x) => x.status === "verified"), unverified: all.filter((x) => x.status !== "verified") };
+}
+export async function mfaEnroll() {
+  const c = await client();
+  const st = await mfaState();
+  for (const x of st.unverified || []) await c.auth.mfa.unenroll({ factorId: x.id });
+  const { data, error } = await c.auth.mfa.enroll({ factorType: "totp", friendlyName: "Grove admin " + new Date().toISOString().slice(0, 16) });
+  if (error) throw new Error(error.message);
+  // the QR comes as an unencoded SVG data URL; encode it so characters like "#" can't break the image
+  let qr = data.totp.qr_code || "";
+  const m = qr.match(/^data:image\/svg\+xml(;[^,]*)?,(.*)$/s);
+  if (m && !/base64/.test(m[1] || "")) { const svg = m[2].startsWith("%3C") ? decodeURIComponent(m[2]) : m[2]; qr = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg); }
+  return { factorId: data.id, qr, secret: data.totp.secret };
+}
+export async function mfaVerify(factorId, code) {
+  const c = await client();
+  const { error } = await c.auth.mfa.challengeAndVerify({ factorId, code: String(code).replace(/\s+/g, "") });
+  if (error) throw new Error(/invalid|expired/i.test(error.message) ? "That code didn't work. Check your authenticator app and try the newest code." : error.message);
+}
 export async function isAdmin() {
   if (DEMO) { const s = db().session; return !!s && db().admins.some((a) => a.email === s.email); }
   const c = await client();

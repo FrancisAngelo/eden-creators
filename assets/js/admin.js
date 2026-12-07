@@ -1,4 +1,4 @@
-import { admin, isAdmin, questChat, normHandle, normLink, SOCIALS, questStatus, rewardsSummary, payouts, PLATFORMS, DEMO, resetDemo, signInWithPassword, signOut } from "./api.js?v=s2";
+import { admin, isAdmin, adminListed, mfaState, mfaEnroll, mfaVerify, questChat, normHandle, normLink, SOCIALS, questStatus, rewardsSummary, payouts, PLATFORMS, DEMO, resetDemo, signInWithPassword, signOut } from "./api.js?v=s2";
 import { TIMEZONE } from "./config.js?v=s2";
 import { columnChart, lineChart, barList, compactNum, PLATFORM_COLORS, SINGLE } from "./charts.js?v=s2";
 import { $, $$, esc, safeUrl, num, money, compact, fmtDate, fmtWhen, mountHeader, toast, REWARD_TYPES, rankLabel, rewardHeadline } from "./ui.js?v=s2";
@@ -25,6 +25,7 @@ const questSignups = (questId) => S.links.filter((l) => l.quest_id === questId).
 async function main() {
   const user = await mountHeader();
   if (!user) { loginForm(); return; }
+  if (!DEMO && (await adminListed())) { const st = await mfaState(); if (st.level !== "aal2") { mfaScreen(user, st); return; } }
   if (!(await isAdmin())) { $("#admin").innerHTML = `<div style="padding:80px 0;max-width:560px"><h1 style="font-size:2rem">No admin access</h1><p class="muted" style="margin-top:10px">${esc(user.email)} isn't on the admin list. Sign out and use the team login, or ask an admin to add you in the Team tab.</p><button class="btn btn-ghost" id="so" type="button" style="margin-top:16px">Sign out</button></div>`; $("#so").onclick = async () => { await signOut(); location.reload(); }; return; }
   $("#admin").innerHTML = `<nav class="a-tabs" role="tablist">${TABS.map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="false">${l}${k === "review" ? '<span class="count" id="pending-count"></span>' : ""}</button>`).join("")}</nav><div class="a-panel" id="panel"></div>
     ${DEMO ? '<p class="faint small" style="margin:-50px 0 40px">Demo data lives in this browser. <button class="btn btn-ghost btn-sm" id="reset-demo" type="button">Reset sample data</button></p>' : ""}`;
@@ -33,6 +34,38 @@ async function main() {
   await load();
   show(location.hash.slice(1) || "overview");
   window.addEventListener("hashchange", () => { if (location.hash.slice(1) !== S.tab) show(location.hash.slice(1)); });
+}
+function mfaScreen(user, st) {
+  const enrolling = !(st.verified || []).length;
+  const box = $("#admin");
+  const codeForm = (label) => `<form class="form-card" id="mfa-form" style="margin-top:18px">
+      <div class="field"><label for="mfa-code">${label}</label><input id="mfa-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required placeholder="123456" style="font-size:1.4rem;letter-spacing:.2em"></div>
+      <button class="btn" type="submit" style="width:100%">${enrolling ? "Turn on two-step login" : "Verify"}</button><p class="msg" id="mfa-msg" role="alert"></p></form>`;
+  const head = `<div style="padding:56px 0;max-width:480px"><h1 style="font-size:2rem">Two-step login</h1>`;
+  const foot = `<p class="faint small" style="margin-top:14px">Signed in as ${esc(user.email)}. <a href="#" id="mfa-out">Sign out</a></p></div>`;
+  const bind = (factorId) => {
+    $("#mfa-out").onclick = async (e) => { e.preventDefault(); await signOut(); location.reload(); };
+    $("#mfa-code").focus();
+    $("#mfa-form").onsubmit = async (e) => {
+      e.preventDefault(); const msg = $("#mfa-msg"), btn = $("#mfa-form button");
+      btn.disabled = true; msg.className = "msg"; msg.textContent = "Checking…";
+      try { await mfaVerify(factorId, $("#mfa-code").value); location.reload(); }
+      catch (err) { msg.className = "msg err"; msg.textContent = err.message; btn.disabled = false; $("#mfa-code").select(); }
+    };
+  };
+  if (!enrolling) {
+    box.innerHTML = head + `<p class="muted" style="margin-top:8px">Open your authenticator app and enter the 6-digit code for Grove.</p>` + codeForm("6-digit code") + foot;
+    bind(st.verified[0].id); return;
+  }
+  box.innerHTML = head + `<p class="muted" style="margin-top:8px">Admins need a second step to sign in. Set it up once, takes a minute.</p><p class="muted small" style="margin-top:10px">Loading…</p>` + foot;
+  mfaEnroll().then(({ factorId, qr, secret }) => {
+    box.innerHTML = head + `<ol class="mfa-steps">
+        <li>Install an authenticator app on your phone, like Google Authenticator, Microsoft Authenticator, or 1Password.</li>
+        <li>In the app, add an account and scan this code.<div class="mfa-qr"><img src="${esc(qr)}" alt="QR code to add Grove to your authenticator app" width="180" height="180"></div>
+          Can't scan? Enter this key instead: <code class="mfa-secret">${esc(secret.replace(/(.{4})/g, "$1 ").trim())}</code></li>
+        <li>Type the 6-digit code the app shows.</li></ol>` + codeForm("6-digit code from the app") + foot;
+    bind(factorId);
+  }).catch((err) => { box.innerHTML = head + `<p class="msg err" style="margin-top:12px">${esc(err.message)}</p>` + foot; $("#mfa-out").onclick = async (e) => { e.preventDefault(); await signOut(); location.reload(); }; });
 }
 function loginForm() {
   $("#admin").innerHTML = `<div style="padding:64px 0;max-width:440px">
