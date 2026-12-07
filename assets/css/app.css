@@ -567,3 +567,6 @@ dialog.signin::backdrop { background: rgba(0, 0, 0, 0.7); }
 .accts ul { list-style: none; margin: 8px 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 22px; color: var(--ink-2); }
 .accts b { color: var(--ink); margin-right: 4px; }
 .q-panel .found { margin-top: 28px; padding-top: 0; border-top: 0; }
+.lb-sub { margin-top: 36px; font-size: 1.15rem; }
+#panel-join .tag-card { margin-bottom: 4px; }
+#panel-join .accts, #panel-join .found { margin-bottom: 8px; }

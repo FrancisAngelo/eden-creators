@@ -34,7 +34,7 @@ function render() {
   const ctaNote = !USER ? "Free. No follower minimum." : JOINED ? "You're in this campaign." : st === "ended" ? "This campaign has ended." : st === "soon" ? "Join now, submit when it opens." : "Free. No follower minimum.";
   const prod = safeUrl(d.cta_url) ? `<a class="btn btn-ghost" href="${esc(d.cta_url)}" target="_blank" rel="noopener">${esc(d.cta_label || "Try " + brand)}</a>` : "";
   const chat = chatLines();
-  const tabs = TABS.filter(([k]) => k !== "can-do" || list(d.caps).length).map(([k, l]) => [k, k === "can-do" ? `What ${brand} can do` : k === "submit" && HT() ? "Post & tag" : l]);
+  const tabs = TABS.filter(([k]) => k !== "videos" && (k !== "submit" || !HT()) && (k !== "can-do" || list(d.caps).length)).map(([k, l]) => [k, k === "can-do" ? `What ${brand} can do` : k === "submit" && HT() ? "Post & tag" : l]);
   $("#quest").innerHTML = `
   ${st !== "ended" ? `<div class="cd-bar" role="timer" aria-live="off"><span>${st === "live" ? "Campaign ends" : "Campaign opens"} ${esc(fmtDate(st === "live" ? Q.end_at : Q.start_at, { year: "numeric" }))}, ${esc(new Date(st === "live" ? Q.end_at : Q.start_at).toLocaleTimeString("en-PH", { timeZone: TIMEZONE, hour: "numeric", minute: "2-digit" }))} (PH time)</span>
     <span class="cd-clock">${["d", "h", "m", "s"].map((u) => `<span class="cd-unit"><b id="cd-${u}">--</b><small>${{ d: "days", h: "hrs", m: "min", s: "sec" }[u]}</small></span>`).join("")}</span></div>` : ""}
@@ -77,12 +77,12 @@ function render() {
       <div class="cheer"><strong>Not at the top? You can still earn.</strong> ${cheerLine()}</div>
       <ol class="lb" id="lb"><li class="lb-empty">Loading…</li></ol>
       <p class="faint small" id="lb-foot" style="margin-top:10px">Numbers are checked regularly and verified by the team before rewards go out.</p>
+      <h3 class="lb-sub">Creator videos</h3><p class="intro" style="margin-top:6px">Approved videos from creators in this campaign. Watch a few for ideas, then make your own.</p><div class="vids" id="vids"><div class="empty">Loading…</div></div>
     </section>
     ${list(d.caps).length ? `<section class="q-panel" role="tabpanel" id="panel-can-do" aria-labelledby="tab-can-do">${capsHTML(brand)}</section>` : ""}
     <section class="q-panel" role="tabpanel" id="panel-join" aria-labelledby="tab-join">${joinHTML()}</section>
     <section class="q-panel" role="tabpanel" id="panel-rules" aria-labelledby="tab-rules">${rulesHTML()}</section>
-    <section class="q-panel" role="tabpanel" id="panel-videos" aria-labelledby="tab-videos"><h2>Creator videos</h2><p class="intro">Approved videos from creators in this campaign. Watch a few for ideas, then make your own.</p><div class="vids" id="vids"><div class="empty">Loading…</div></div></section>
-    <section class="q-panel" role="tabpanel" id="panel-submit" aria-labelledby="tab-submit">${HT() ? postHTML(st) : JOINED ? linkHTML() + submitHTML(st) : `<h2>Submit a video</h2><div class="empty" style="margin-top:8px">${st === "ended" ? "This campaign has ended." : "Join the campaign first. You'll get your own creator link and the submit form right here."}${!USER ? `<br><button class="btn btn-sm" type="button" data-signin data-next="${esc(location.pathname + location.search)}" style="margin-top:14px">Sign in to join</button>` : st !== "ended" ? '<br><button class="btn btn-sm" type="button" id="join-btn-2" style="margin-top:14px">Join this campaign</button>' : ""}</div>`}</section>
+    <section class="q-panel" role="tabpanel" id="panel-submit" aria-labelledby="tab-submit">${HT() ? "" : JOINED ? linkHTML() + submitHTML(st) : `<h2>Submit a video</h2><div class="empty" style="margin-top:8px">${st === "ended" ? "This campaign has ended." : "Join the campaign first. You'll get your own creator link and the submit form right here."}${!USER ? `<br><button class="btn btn-sm" type="button" data-signin data-next="${esc(location.pathname + location.search)}" style="margin-top:14px">Sign in to join</button>` : st !== "ended" ? '<br><button class="btn btn-sm" type="button" id="join-btn-2" style="margin-top:14px">Join this campaign</button>' : ""}</div>`}</section>
     <section class="q-panel" role="tabpanel" id="panel-faq" aria-labelledby="tab-faq">${faqHTML()}</section>
   </div></div>`;
   ["#join-btn", "#join-btn-2"].forEach((id) => { const b = $(id); if (b) b.addEventListener("click", onJoin); });
@@ -127,6 +127,8 @@ function animateMascot() {
 }
 function showTab(k, push) {
   if (k === "mylink") k = "submit";
+  if (k === "videos") k = "leaderboard";
+  if (HT() && (k === "submit" || k === "post")) k = "join";
   const ok = $$(".q-tab").map((b) => b.dataset.tab);
   if (!ok.includes(k)) k = "prizes";
   $$(".q-tab").forEach((b) => { const on = b.dataset.tab === k; b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1; });
@@ -230,6 +232,7 @@ function joinHTML() {
   const emb = embedFor(d.orientation_url);
   return `<h2>How to join</h2>
     <ol class="step-cards">${steps.map(([t, x], i) => `<li><span class="sc-n">${i + 1}</span><h3>${esc(t)}</h3>${x ? `<p>${esc(x)}</p>` : ""}</li>`).join("")}</ol>
+    ${HT() ? `<h3 class="lb-sub">Your hashtag</h3>${postHTML(questStatus(Q))}` : ""}
     ${emb ? `<div class="orient"><div><h3>Watch the orientation</h3><p class="muted small">A walkthrough of the campaign and tips for content that performs.</p><p style="margin-top:12px"><a class="btn btn-ghost btn-sm" href="${esc(d.orientation_url)}" target="_blank" rel="noopener">Open in a new tab</a></p></div><div class="video-frame"><iframe src="${esc(emb)}" title="Orientation video" loading="lazy" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe></div></div>` : ""}
     <div class="brief" style="margin-top:36px">
       <div><h3 style="margin-bottom:10px">What to make</h3><div class="brief-text">${esc(Q.brief || "The team will add the brief soon.")}</div>${safeUrl(Q.brief_url) ? `<p style="margin-top:16px"><a class="btn btn-ghost btn-sm" href="${esc(Q.brief_url)}" target="_blank" rel="noopener">Open the full brief</a></p>` : ""}</div>
@@ -266,7 +269,7 @@ function faqHTML() {
     ...(t.has("bounty") ? [["How does pay per video work?", `Every approved video earns ${money(rs.find((r) => r.type === "bounty").amount)}${rs.find((r) => r.type === "bounty").quantity ? `, first come first served, until ${num(rs.find((r) => r.type === "bounty").quantity)} videos are paid across the campaign. After that, approved videos still count toward the top prizes` : ""}. Low-effort or off-brief videos aren't approved.`]] : []),
     ...(t.has("commission") ? [["How does the commission work?", `You earn ${Number(rs.find((r) => r.type === "commission").amount)}% on eligible payments from people who join through your creator link.`]] : []),
     ...(t.has("picked") ? [["How do the bonus prizes work?", rs.filter((r) => r.type === "picked").map((r) => `${r.title || "Bonus prize"}: ${r.description || "picked by the team"}`).join(" ")]] : []),
-    ...(HT() ? [["Do I need to submit my videos?", `No. Post with ${TAG() || "the campaign hashtag"} from an account in your Grove profile and we'll find it. Videos show up under Post & tag once we've added them, usually within a day.`]] : []),
+    ...(HT() ? [["Do I need to submit my videos?", `No. Post with ${TAG() || "the campaign hashtag"} from an account in your Grove profile and we'll find it. Videos show up under How to join once we've added them, usually within a day.`]] : []),
     ["If I post the same video on several platforms, does it count more than once?", "No, it counts as one entry. Views and engagement from every platform are added together, so cross-posting still helps your total."],
     ["How do you check my numbers?", "We review your public posts on every platform you submitted. Keep your videos public until winners are announced. The team may message you to confirm your numbers."],
     ["When and how do I get my reward?", "After the campaign ends, the team checks the final numbers and contacts winners by email to arrange the reward."],
@@ -345,7 +348,7 @@ function submitHTML(st) {
 function postHTML(st) {
   const tag = TAG(), brand = Q.brand?.name || "the brand", P = PROFILE || {};
   const accts = SOCIALS.filter(([k]) => String(P[k] || "").trim()).map(([k, l]) => `<li><b>${esc(l)}</b> ${esc(P[k])}</li>`).join("");
-  return `<h2>Post &amp; tag</h2><p class="intro">No forms to fill in. Post your video with the hashtag below from an account in your Grove profile, and we'll find it.</p>
+  return `<p class="intro">No forms to fill in. Post your video with this hashtag from an account in your Grove profile, and we'll find it.</p>
     <div class="tag-card"><span class="tag-big">${esc(tag || "#hashtag")}</span><button class="btn" type="button" data-copy-tag>Copy hashtag</button></div>
     <ol class="post-steps">
       <li><b>Put ${esc(tag)} in your caption</b>, and tag ${esc(Q.details?.tag_account || "@" + String(brand).toLowerCase().replace(/\s+/g, "") + ".ai")}.</li>
@@ -381,7 +384,7 @@ async function onJoin(e) {
   const b = e?.currentTarget || $("#join-btn") || $("#join-btn-2") || document.createElement("button");
   if (!profileComplete(PROFILE)) { profileDialog(); return; }
   b.disabled = true; b.textContent = "Joining…";
-  try { await joinQuest(Q.id); toast("You joined the campaign"); JOINED = true; Q.stats.creators++; render(); loadBoard(); loadVideos(); loadMine(); loadLink(); showTab("submit", true); }
+  try { await joinQuest(Q.id); toast("You joined the campaign"); JOINED = true; Q.stats.creators++; render(); loadBoard(); loadVideos(); loadMine(); loadLink(); showTab(HT() ? "join" : "submit", true); }
   catch (err) { b.disabled = false; b.textContent = "Join this campaign"; toast(err.message); }
 }
 function profileDialog() {
