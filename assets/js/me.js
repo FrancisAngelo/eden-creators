@@ -1,4 +1,4 @@
-import { myProfile, saveProfile, myJoins, mySubmissions, listQuests, questStatus, myLinkStats, myLinkPlatforms, linkFor, PLATFORMS } from "./api.js";
+import { myProfile, saveProfile, myJoins, mySubmissions, listQuests, questStatus, myLinkStats, myLinkPlatforms, linkFor, PLATFORMS, socialsLockedUntil, SOCIAL_COOLDOWN_DAYS } from "./api.js";
 import { barList, lineChart, compactNum, PLATFORM_COLORS } from "./charts.js";
 import { $, $$, esc, safeUrl, num, fmtDate, timeLeft, mountHeader, doSignOut, toast, topReward, coverFor } from "./ui.js";
 
@@ -123,15 +123,16 @@ function linksTab() {
 
 /* Profile */
 function profileTab() {
-  const profile = D.profile;
+  const profile = D.profile, LOCK = socialsLockedUntil(profile);
   $("#me-panel").innerHTML = `<div class="form-card" style="max-width:620px">
       <p class="muted small" style="margin-bottom:18px">Your display name shows on leaderboards. Add the accounts you post from: we find your campaign videos by these handles, so you need at least one before you can join a campaign.</p>
+      ${LOCK ? `<div class="cheer" style="margin-bottom:18px"><strong>Your social accounts are locked until ${esc(fmtDate(LOCK))}.</strong> You can change them once every ${SOCIAL_COOLDOWN_DAYS} days.</div>` : `<div class="cheer" style="margin-bottom:18px"><strong>Double-check your social accounts before saving.</strong> Once saved, you can't change them again for ${SOCIAL_COOLDOWN_DAYS} days.</div>`}
       <form id="profile-form">
         <div class="row2">
           <div class="field"><label for="p-name">Display name</label><input id="p-name" name="display_name" maxlength="60" value="${esc(profile.display_name || "")}" required><span class="hint">Shown publicly, e.g. "Juana D."</span></div>
           <div class="field"><label for="p-handle">Creator handle</label><input id="p-handle" name="handle" maxlength="31" value="${esc(profile.handle || "")}" placeholder="yourname"><span class="hint">Letters, numbers, dots, underscores.</span></div>
         </div>
-        <div class="row2">${SOCIALS.map(([k, l, ph]) => `<div class="field"><label for="p-${k}">${l}</label><input id="p-${k}" name="${k}" value="${esc(profile[k] || "")}" placeholder="${ph}"></div>`).join("")}</div>
+        <div class="row2">${SOCIALS.map(([k, l, ph]) => `<div class="field"><label for="p-${k}">${l}</label><input id="p-${k}" name="${k}" value="${esc(profile[k] || "")}" placeholder="${ph}"${LOCK ? " disabled" : ""}></div>`).join("")}</div>
         <p class="faint small" style="margin-bottom:14px">Signed in as ${esc(profile.email)}</p>
         <button class="btn" type="submit">Save profile</button>
         <button class="btn btn-ghost" type="button" id="signout" style="margin-left:6px">Sign out</button>
@@ -140,11 +141,12 @@ function profileTab() {
   $("#signout").addEventListener("click", doSignOut);
   $("#profile-form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const fd = Object.fromEntries(new FormData(e.target).entries()), msg = $("#p-msg");
-    if (!String(fd.display_name || "").trim() || !["tiktok", "instagram", "facebook", "threads", "youtube", "x"].some((k) => String(fd[k] || "").trim())) { msg.className = "msg err"; msg.textContent = "Add your display name and at least one social account."; return; }
+    const fd = Object.fromEntries(new FormData(e.target).entries()), msg = $("#p-msg"), all = { ...profile, ...fd };
+    if (!String(all.display_name || "").trim() || !["tiktok", "instagram", "facebook", "threads", "youtube", "x"].some((k) => String(all[k] || "").trim())) { msg.className = "msg err"; msg.textContent = "Add your display name and at least one social account."; return; }
     if (fd.handle && !/^@?[a-zA-Z0-9_.]{2,30}$/.test(fd.handle)) { msg.className = "msg err"; msg.textContent = "Handles use 2 to 30 letters, numbers, dots, or underscores."; return; }
-    try { await saveProfile(fd); Object.assign(D.profile, fd); msg.className = "msg ok"; msg.textContent = "Profile saved."; toast("Profile saved"); }
-    catch (err) { msg.className = "msg err"; msg.textContent = /handle/.test(err.message) ? "That handle is taken. Try another." : "Couldn't save. Try again."; }
+    const changed = !LOCK && ["tiktok", "instagram", "facebook", "threads", "youtube", "x"].some((k) => k in fd && String(fd[k] || "").trim() !== String(profile[k] || "").trim());
+    try { await saveProfile(fd); Object.assign(D.profile, fd); if (changed) D.profile.socials_updated_at = new Date().toISOString(); msg.className = "msg ok"; msg.textContent = "Profile saved."; toast("Profile saved"); if (changed) profileTab(); }
+    catch (err) { msg.className = "msg err"; msg.textContent = /socials_cooldown/.test(err.message) ? `You can change your social accounts once every ${SOCIAL_COOLDOWN_DAYS} days.` : /handle/.test(err.message) ? "That handle is taken. Try another." : "Couldn't save. Try again."; }
   });
 }
 

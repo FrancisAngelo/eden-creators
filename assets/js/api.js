@@ -356,10 +356,18 @@ export async function saveProfile(fields) {
   const clean = {};
   ["display_name", "handle", "tiktok", "instagram", "facebook", "youtube", "threads", "x"].forEach((k) => { if (k in fields) clean[k] = String(fields[k] || "").trim() || (k === "display_name" ? "" : null); });
   if (clean.handle) clean.handle = clean.handle.replace(/^@/, "").toLowerCase();
-  if (DEMO) { Object.assign(db().profiles.find((p) => p.id === u.id), clean); save(); return; }
+  if (DEMO) {
+    const p = db().profiles.find((x) => x.id === u.id);
+    const changed = SOCIAL_KEYS.some((k) => k in clean && (clean[k] || null) !== (p[k] || null));
+    if (changed && socialsLockedUntil(p)) throw new Error("socials_cooldown");
+    if (changed) clean.socials_updated_at = new Date().toISOString();
+    Object.assign(p, clean); save(); return;
+  }
   const c = await client();
   clean.updated_at = new Date().toISOString();
-  must(await c.from("profiles").update(clean).eq("id", u.id));
+  const res = await c.from("profiles").update(clean).eq("id", u.id);
+  if (res.error && /socials_cooldown/.test(res.error.message)) throw new Error("socials_cooldown");
+  must(res);
 }
 export async function myJoins() {
   const u = await getUser(); if (!u) return [];
@@ -368,6 +376,14 @@ export async function myJoins() {
   return must(await c.from("quest_joins").select("*").eq("user_id", u.id));
 }
 /* A creator can join campaigns once they have a name and at least one social account, so we can match their posts. */
+export const SOCIAL_COOLDOWN_DAYS = 7;
+const SOCIAL_KEYS = ["tiktok", "instagram", "facebook", "youtube", "threads", "x"];
+/* Social accounts can change once every 7 days, so videos stay matched to the right creator. Returns the date they unlock, or null. */
+export function socialsLockedUntil(p) {
+  if (!p?.socials_updated_at || !SOCIAL_KEYS.some((k) => String(p[k] || "").trim())) return null;
+  const t = new Date(p.socials_updated_at).getTime() + SOCIAL_COOLDOWN_DAYS * 86400000;
+  return t > Date.now() ? new Date(t) : null;
+}
 export const SOCIALS = [["tiktok", "TikTok"], ["instagram", "Instagram"], ["facebook", "Facebook"], ["threads", "Threads"], ["youtube", "YouTube"], ["x", "X"]];
 export const profileComplete = (p) => !!(p && String(p.display_name || "").trim() && SOCIALS.some(([k]) => String(p[k] || "").trim()));
 /* "@Juana.Cruz", "tiktok.com/@juana.cruz", "https://www.instagram.com/juana.cruz/" -> "juana.cruz" */

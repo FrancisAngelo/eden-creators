@@ -413,7 +413,7 @@ function profileDialog() {
     <form id="pd-form" novalidate>
       <div class="field"><label for="pd-name">Display name</label><input id="pd-name" name="display_name" maxlength="60" required value="${esc(P.display_name || "")}" placeholder="Juana D."></div>
       ${SOCIALS.slice(0, 4).map(([k, l]) => `<div class="field"><label for="pd-${k}">${l}</label><input id="pd-${k}" name="${k}" value="${esc(P[k] || "")}" placeholder="${k === "facebook" ? "Page or profile link" : "@yourname"}"></div>`).join("")}
-      <p class="faint small" style="margin:-4px 0 12px">Add at least one. You can add YouTube and X later in your profile.</p>
+      <p class="faint small" style="margin:-4px 0 12px">Add at least one. <b>Double-check them:</b> once saved, you can't change your social accounts again for 7 days.</p>
       <button class="btn" type="submit" style="width:100%">Save and join</button><p class="msg" id="pd-msg" role="status"></p>
     </form></div>`;
   dlg.onclick = (ev) => { if (ev.target === dlg || ev.target.closest("[data-close]")) dlg.close(); };
@@ -422,7 +422,7 @@ function profileDialog() {
     if (!profileComplete(fd)) { msg.className = "msg err"; msg.textContent = "Add your display name and at least one social account."; return; }
     msg.className = "msg"; msg.textContent = "Saving…";
     try { await saveProfile(fd); PROFILE = { ...P, ...fd }; dlg.close(); onJoin(); }
-    catch (err) { msg.className = "msg err"; msg.textContent = "Couldn't save. Try again."; }
+    catch (err) { msg.className = "msg err"; msg.textContent = /socials_cooldown/.test(err.message) ? "You can change your social accounts once every 7 days. Edit them later in your profile." : "Couldn't save. Try again."; }
   };
   dlg.showModal(); setTimeout(() => $("#pd-name", dlg).focus(), 30);
 }
