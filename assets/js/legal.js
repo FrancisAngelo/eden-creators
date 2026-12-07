@@ -1,2 +1,2 @@
-import { mountHeader } from "./ui.js";
+import { mountHeader } from "./ui.js?v=s2";
 mountHeader();

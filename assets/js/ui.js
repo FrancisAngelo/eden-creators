@@ -1,6 +1,6 @@
 // Shared UI helpers: header, sign-in dialog, formatting
-import { DEMO, getUser, sendMagicLink, signOut, onAuth, isAdmin, rewardsSummary, emailSignIn, emailSignUp, sendPasswordReset, updatePassword, onPasswordRecovery } from "./api.js";
-import { CURRENCY, TIMEZONE } from "./config.js";
+import { DEMO, getUser, sendMagicLink, signOut, onAuth, isAdmin, rewardsSummary, emailSignIn, emailSignUp, sendPasswordReset, updatePassword, onPasswordRecovery } from "./api.js?v=s2";
+import { CURRENCY, TIMEZONE } from "./config.js?v=s2";
 
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];

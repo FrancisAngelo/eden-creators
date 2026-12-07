@@ -1,5 +1,5 @@
 // Data layer: Supabase when configured, otherwise an in-browser demo with sample data.
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js?v=s2";
 
 export const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
 export const PLATFORMS = [
@@ -12,7 +12,7 @@ let sbP = null;
 // supabase-js is served from our own site (assets/vendor), so no third-party script runs with a creator's session
 function client() {
   if (!sbP) sbP = (async () => {
-    if (!window.supabase?.createClient) await new Promise((ok, fail) => { const t = document.createElement("script"); t.src = "/assets/vendor/supabase-2.45.4.js"; t.onload = ok; t.onerror = () => { sbP = null; fail(new Error("Couldn't load sign-in. Refresh to try again.")); }; document.head.appendChild(t); });
+    if (!window.supabase?.createClient) await new Promise((ok, fail) => { const t = document.createElement("script"); t.src = "/assets/vendor/supabase-2.45.4.js?v=s2"; t.onload = ok; t.onerror = () => { sbP = null; fail(new Error("Couldn't load sign-in. Refresh to try again.")); }; document.head.appendChild(t); });
     return window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, detectSessionInUrl: true } });
   })();
   return sbP;

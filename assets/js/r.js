@@ -1,4 +1,4 @@
-import { trackClick } from "/assets/js/api.js";
+import { trackClick } from "/assets/js/api.js?v=s2";
 const qs = new URLSearchParams(location.search);
 const code = (location.pathname.match(/\/r\/([a-z0-9]+)/i) || [])[1] || qs.get("c") || "";
 const platform = (qs.get("p") || "").toLowerCase();

@@ -1,5 +1,5 @@
-import { listQuests, listBrands, myJoins, questStatus, rewardsSummary } from "./api.js";
-import { $, $$, esc, money, num, brandDot, ticketHTML, mountHeader, openSignIn, PROJECT_THUMBS, tickCountdowns } from "./ui.js";
+import { listQuests, listBrands, myJoins, questStatus, rewardsSummary } from "./api.js?v=s2";
+import { $, $$, esc, money, num, brandDot, ticketHTML, mountHeader, openSignIn, PROJECT_THUMBS, tickCountdowns } from "./ui.js?v=s2";
 
 let QUESTS = [], JOINED = new Set(), FILTER = "live", BRAND = "";
 

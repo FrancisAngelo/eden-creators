@@ -1,7 +1,7 @@
-import { PLATFORM_COLORS as PF_COLORS } from "./charts.js";
-import { questChat, getQuest, leaderboard, publicSubmissions, myJoins, joinQuest, submitVideo, mySubmissions, questStatus, rewardsSummary, payouts, PLATFORMS, linkFor, myLinkStats, myProfile, saveProfile, profileComplete, SOCIALS } from "./api.js";
-import { TIMEZONE } from "./config.js";
-import { $, $$, esc, safeUrl, safeMedia, num, money, compact, fmtDate, fmtWhen, timeLeft, startsIn, brandDot, mountHeader, openSignIn, toast, REWARD_TYPES, rankLabel, rewardHeadline, coverFor } from "./ui.js";
+import { PLATFORM_COLORS as PF_COLORS } from "./charts.js?v=s2";
+import { questChat, getQuest, leaderboard, publicSubmissions, myJoins, joinQuest, submitVideo, mySubmissions, questStatus, rewardsSummary, payouts, PLATFORMS, linkFor, myLinkStats, myProfile, saveProfile, profileComplete, SOCIALS } from "./api.js?v=s2";
+import { TIMEZONE } from "./config.js?v=s2";
+import { $, $$, esc, safeUrl, safeMedia, num, money, compact, fmtDate, fmtWhen, timeLeft, startsIn, brandDot, mountHeader, openSignIn, toast, REWARD_TYPES, rankLabel, rewardHeadline, coverFor } from "./ui.js?v=s2";
 
 const slug = new URLSearchParams(location.search).get("q") || "";
 let Q, USER, JOINED = false, PROFILE = null;

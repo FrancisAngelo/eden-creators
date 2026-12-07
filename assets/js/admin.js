@@ -1,7 +1,7 @@
-import { admin, isAdmin, questChat, normHandle, normLink, SOCIALS, questStatus, rewardsSummary, payouts, PLATFORMS, DEMO, resetDemo, signInWithPassword, signOut } from "./api.js";
-import { TIMEZONE } from "./config.js";
-import { columnChart, lineChart, barList, compactNum, PLATFORM_COLORS, SINGLE } from "./charts.js";
-import { $, $$, esc, safeUrl, num, money, compact, fmtDate, fmtWhen, mountHeader, toast, REWARD_TYPES, rankLabel, rewardHeadline } from "./ui.js";
+import { admin, isAdmin, questChat, normHandle, normLink, SOCIALS, questStatus, rewardsSummary, payouts, PLATFORMS, DEMO, resetDemo, signInWithPassword, signOut } from "./api.js?v=s2";
+import { TIMEZONE } from "./config.js?v=s2";
+import { columnChart, lineChart, barList, compactNum, PLATFORM_COLORS, SINGLE } from "./charts.js?v=s2";
+import { $, $$, esc, safeUrl, num, money, compact, fmtDate, fmtWhen, mountHeader, toast, REWARD_TYPES, rankLabel, rewardHeadline } from "./ui.js?v=s2";
 
 const METRICS = ["views", "likes", "comments", "shares", "saves"];
 // Numbers that don't look like real engagement (bought likes, pods, bots)
@@ -638,7 +638,7 @@ async function signups() {
   const tot = rows.reduce((a, r) => ({ clicks: a.clicks + Number(r.l.clicks), signups: a.signups + Number(r.l.signups) }), { clicks: 0, signups: 0 });
   const keyDates = await admin.brandKeyDates().catch(() => []);
   const brand = q ? S.brands.find((b) => b.id === q.brand_id) : null, keyAt = brand ? (keyDates.find((k) => k.brand_id === brand.id) || {}).created_at : null, key = S.newKey && brand && S.newKey.brand === brand.id ? S.newKey.key : "";
-  const { SUPABASE_URL, SUPABASE_ANON_KEY } = await import("./config.js");
+  const { SUPABASE_URL, SUPABASE_ANON_KEY } = await import("./config.js?v=s2");
   $("#panel").innerHTML = `<section class="card"><h2>Sign-ups</h2><p class="hint">Every creator gets their own link when they join. Opens are counted once per visitor per day. Sign-ups come from the product (automatically, or pasted below).</p>
     <div class="toolbar"><select id="sg-q">${qOptions(S.sigQuest)}</select><span class="grow"></span><button class="btn btn-ghost btn-sm" id="sg-csv" type="button">Download CSV</button></div>
     ${q ? `<div class="tiles"><div class="tile"><div class="l">Link opens</div><div class="v">${num(tot.clicks)}</div></div><div class="tile"><div class="l">Sign-ups</div><div class="v">${num(tot.signups)}</div><div class="s">${tot.clicks ? ((tot.signups / tot.clicks) * 100).toFixed(1) + "% of opens" : "No opens yet"}</div></div>

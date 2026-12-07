@@ -1,6 +1,6 @@
-import { myProfile, saveProfile, myJoins, mySubmissions, listQuests, questStatus, myLinkStats, myLinkPlatforms, linkFor, PLATFORMS, socialsLockedUntil, SOCIAL_COOLDOWN_DAYS } from "./api.js";
-import { barList, lineChart, compactNum, PLATFORM_COLORS } from "./charts.js";
-import { $, $$, esc, safeUrl, num, fmtDate, timeLeft, mountHeader, doSignOut, toast, topReward, coverFor } from "./ui.js";
+import { myProfile, saveProfile, myJoins, mySubmissions, listQuests, questStatus, myLinkStats, myLinkPlatforms, linkFor, PLATFORMS, socialsLockedUntil, SOCIAL_COOLDOWN_DAYS } from "./api.js?v=s2";
+import { barList, lineChart, compactNum, PLATFORM_COLORS } from "./charts.js?v=s2";
+import { $, $$, esc, safeUrl, num, fmtDate, timeLeft, mountHeader, doSignOut, toast, topReward, coverFor } from "./ui.js?v=s2";
 
 const STATUS = { pending: "In review", approved: "Approved", featured: "Featured", rejected: "Not approved" };
 const SOCIALS = [["tiktok", "TikTok", "@yourname"], ["instagram", "Instagram", "@yourname"], ["facebook", "Facebook", "Page or profile link"], ["youtube", "YouTube", "@channel"], ["threads", "Threads", "@yourname"], ["x", "X", "@yourname"]];
