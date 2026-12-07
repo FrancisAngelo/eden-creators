@@ -182,13 +182,7 @@ function prizesHTML() {
   const tot = parts.reduce((a, p) => a + p[1], 0);
   const split = tot && parts.length > 1 ? `<div class="split-viz"><h3>Where the ${money(tot)} goes</h3><div class="split-bar">${parts.map(([l, v], i) => `<span class="c${i}" style="flex:${v}"></span>`).join("")}</div>
     <ul class="split-legend">${parts.map(([l, v], i) => `<li><i class="c${i}"></i>${esc(l)} <b>${money(v)}</b></li>`).join("")}</ul></div>` : "";
-  // timeline
-  const t0 = new Date(Q.start_at).getTime(), t1 = new Date(Q.end_at).getTime(), pct = Math.max(0, Math.min(100, ((Date.now() - t0) / (t1 - t0)) * 100));
-  const daysLeft = Math.max(0, Math.ceil((t1 - Date.now()) / 86400000));
-  const timeline = `<div class="tl-viz"><div class="tl-head"><span>${esc(fmtDate(Q.start_at))}</span><b>${pct >= 100 ? "Campaign ended" : pct <= 0 ? "Starts soon" : `${daysLeft} day${daysLeft === 1 ? "" : "s"} left to post`}</b><span>${esc(fmtDate(Q.end_at))}</span></div>
-    <div class="tl-bar"><span style="width:${pct.toFixed(1)}%"></span><i style="left:${pct.toFixed(1)}%"></i></div></div>`;
   return `<h2>${sum.cash ? `${money(sum.cash)} in prizes` : "Rewards"}</h2>
-    ${timeline}
     ${!rs.length ? '<p class="muted">Rewards will be announced soon.</p>' : `<div class="prize-grid">
       ${podium ? `<article class="prize-top"><span class="reward-type">Top 3 by ${Q.rank_by === "signups" ? "sign-ups" : "engagement"}</span>${podium}</article>` : ""}
       <div class="prize-side">${rewardCards(rest)}</div>
@@ -213,6 +207,7 @@ function rewardCards(rs) {
       ${r.type !== "physical" && r.title && r.title !== REWARD_TYPES[r.type] ? `<span class="reward-title">${esc(r.title)}</span>` : ""}
       ${r.type === "physical" && r.amount ? `<span class="faint small">Worth about ${money(r.amount, r.currency)}</span>` : ""}
       <p>${esc(desc)}</p>
+      ${r.type === "bounty" ? `<p class="approved-note"><b>Approved</b> means your video strictly follows every rule on the <a href="#rules" data-tab-link="rules">Rules tab</a>.</p>` : ""}
       ${r.type === "bounty" && r.quantity ? `<div class="spots"><div class="spots-bar"><span id="spots-fill" style="width:0%"></span></div><span class="small" id="spots-text">${num(r.quantity)} paid spots</span></div>` : ""}
     </article>`;
   }).join("");
