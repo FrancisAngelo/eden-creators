@@ -51,7 +51,7 @@ export const REWARD_TYPES = {
   commission: "Referral commission",
   physical: "Product prize",
   signup_bounty: "Per sign-up",
-  picked: "Team pick prize",
+  picked: "Bonus prize",
 };
 export function rankLabel(r) {
   const a = r.rank_from, b = r.rank_to || r.rank_from;
