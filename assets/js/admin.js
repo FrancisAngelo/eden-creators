@@ -1,4 +1,4 @@
-import { admin, isAdmin, normHandle, normLink, SOCIALS, questStatus, rewardsSummary, payouts, PLATFORMS, DEMO, resetDemo, signInWithPassword, signOut } from "./api.js";
+import { admin, isAdmin, questChat, normHandle, normLink, SOCIALS, questStatus, rewardsSummary, payouts, PLATFORMS, DEMO, resetDemo, signInWithPassword, signOut } from "./api.js";
 import { TIMEZONE } from "./config.js";
 import { columnChart, lineChart, barList, compactNum, PLATFORM_COLORS, SINGLE } from "./charts.js";
 import { $, $$, esc, safeUrl, num, money, compact, fmtDate, fmtWhen, mountHeader, toast, REWARD_TYPES, rankLabel, rewardHeadline } from "./ui.js";
@@ -36,9 +36,9 @@ async function main() {
 }
 function loginForm() {
   $("#admin").innerHTML = `<div style="padding:64px 0;max-width:440px">
-    <h1 style="font-size:2rem">Admin</h1><p class="muted" style="margin-top:8px">Sign in with the team login.</p>
+    <h1 style="font-size:2rem">Admin</h1><p class="muted" style="margin-top:8px">Sign in with your team email and password.</p>
     <form class="form-card" id="pw-form" style="margin-top:20px">
-      <div class="field"><label for="pw-user">Username</label><input id="pw-user" autocomplete="username" required></div>
+      <div class="field"><label for="pw-user">Email</label><input id="pw-user" type="email" autocomplete="username" required></div>
       <div class="field"><label for="pw-pass">Password</label><input id="pw-pass" type="password" autocomplete="current-password" required></div>
       <button class="btn" type="submit" style="width:100%">Sign in</button><p class="msg" id="pw-msg" role="alert"></p>
     </form>
@@ -337,6 +337,8 @@ const fromLocal = (v) => v ? new Date(v + ":00+08:00").toISOString() : "";
 const slugify = (t) => String(t || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
 function quests() {
   const cur = S.editQuest;
+  // group chat links live in their own locked table: load them into the editor once
+  if (cur && cur.id && !cur._chat) { cur._chat = true; questChat(cur.id).then((c) => { cur.details = { ...(cur.details || {}), ...(c || {}) }; if (S.editQuest === cur) quests(); }).catch(() => {}); }
   $("#panel").innerHTML = `<div class="ed-grid">
     <section class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px"><h2>Campaigns</h2><button class="btn btn-sm" id="new-q" type="button">New campaign</button></div>
       <div class="q-list">${S.quests.map((q) => `<button class="q-item ${cur && cur.id === q.id ? "on" : ""}" type="button" data-id="${esc(q.id)}" style="--brand:${esc(q.brand?.color || "#86C633")}"><span class="bar"></span>
@@ -634,8 +636,8 @@ async function signups() {
     return { l, p, videos: subs.length, eng: subs.reduce((a, s) => a + engTotal(s.engagement), 0) };
   }).sort((a, b) => b.l.signups - a.l.signups || b.l.clicks - a.l.clicks);
   const tot = rows.reduce((a, r) => ({ clicks: a.clicks + Number(r.l.clicks), signups: a.signups + Number(r.l.signups) }), { clicks: 0, signups: 0 });
-  const keys = await admin.brandKeys().catch(() => []);
-  const brand = q ? S.brands.find((b) => b.id === q.brand_id) : null, key = brand ? (keys.find((k) => k.brand_id === brand.id) || {}).postback_key : "";
+  const keyDates = await admin.brandKeyDates().catch(() => []);
+  const brand = q ? S.brands.find((b) => b.id === q.brand_id) : null, keyAt = brand ? (keyDates.find((k) => k.brand_id === brand.id) || {}).created_at : null, key = S.newKey && brand && S.newKey.brand === brand.id ? S.newKey.key : "";
   const { SUPABASE_URL, SUPABASE_ANON_KEY } = await import("./config.js");
   $("#panel").innerHTML = `<section class="card"><h2>Sign-ups</h2><p class="hint">Every creator gets their own link when they join. Opens are counted once per visitor per day. Sign-ups come from the product (automatically, or pasted below).</p>
     <div class="toolbar"><select id="sg-q">${qOptions(S.sigQuest)}</select><span class="grow"></span><button class="btn btn-ghost btn-sm" id="sg-csv" type="button">Download CSV</button></div>
@@ -660,14 +662,20 @@ async function signups() {
     <p class="msg" id="u-msg"></p></section>
   ${brand ? `<section class="card"><h2>Connect ${esc(brand.name)}</h2>
     <p class="hint">Creator links send people to the product with <code>?ref=CODE</code> in the address. Save that code when someone signs up, then have the product's server report it once. Keep the key private: it's only for the product's server, never its website code.</p>
-    <div class="field"><label>Secret key for ${esc(brand.name)}</label><input class="input" readonly value="${esc(key || "Run supabase/tracking.sql to create keys")}"></div>
+    <div class="field"><label>Secret key for ${esc(brand.name)}</label>${key ? `<div class="linkbox" style="max-width:none"><input class="input" readonly id="bk-val" value="${esc(key)}"><button class="btn btn-sm" type="button" id="bk-copy">Copy key</button></div><p class="hint" style="color:var(--warn,#e0a63a)"><b>Copy it now.</b> For safety, Grove only stores a fingerprint of this key, so it can't be shown again. The previous key has stopped working.</p>` : `<p class="hint">${keyAt ? `A key is active (made ${esc(fmtDate(keyAt))}). Keys can't be viewed after they're made. If the product team lost it, make a new one: the old key stops working right away.` : "No key yet."}</p><button class="btn btn-ghost btn-sm" type="button" id="bk-new">${keyAt ? "Make a new key" : "Make a key"}</button>`}</div>
     <pre class="code">POST ${esc(SUPABASE_URL || "https://YOUR-PROJECT.supabase.co")}/rest/v1/rpc/record_conversion
 apikey: ${esc(SUPABASE_ANON_KEY || "PUBLISHABLE_KEY")}
 Content-Type: application/json
 
 { "p_key": "${esc(key || "SECRET_KEY")}", "p_ref": "CODE_FROM_URL", "p_event": "signup", "p_external_id": "THE_USER_ID", "p_platform": "UTM_SOURCE_FROM_URL" }</pre>
     <p class="hint">Use <code>"p_event": "purchase"</code> and <code>"p_amount"</code> for paid upgrades. The same user ID is only counted once per brand. Send <code>"p_platform"</code> (the <code>utm_source</code> the visitor arrived with) so sign-ups show up by platform.</p></section>` : ""}`;
-  $("#sg-q").onchange = (e) => { S.sigQuest = e.target.value; signups(); };
+  $("#sg-q").onchange = (e) => { S.sigQuest = e.target.value; S.newKey = null; signups(); };
+  const bkNew = $("#bk-new"); if (bkNew) bkNew.onclick = async () => {
+    if (keyAt && !confirm(`Make a new key for ${brand.name}? The current key stops working right away, so the product team must switch to the new one.`)) return;
+    bkNew.disabled = true;
+    try { S.newKey = { brand: brand.id, key: await admin.newBrandKey(brand.id) }; signups(); } catch (err) { toast(err.message); bkNew.disabled = false; }
+  };
+  const bkCopy = $("#bk-copy"); if (bkCopy) bkCopy.onclick = async () => { try { await navigator.clipboard.writeText(S.newKey.key); toast("Key copied"); } catch (e) { $("#bk-val").select(); } };
   $("#sg-csv").onclick = () => csv([["Creator", "Email", "Link code", "Opens", "Sign-ups", "Purchases", "Approved videos", "Engagement"], ...rows.map((r) => [r.p.display_name, r.p.email, r.l.ref_code, r.l.clicks, r.l.signups, r.l.purchases || 0, r.videos, r.eng])], `signups-${q?.slug || "campaign"}.csv`);
   $("#sg-import").onclick = async () => {
     const msg = $("#sg-msg"), known = new Set(S.links.map((l) => l.ref_code)), out = [], missed = [];

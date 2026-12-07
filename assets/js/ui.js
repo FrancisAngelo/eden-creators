@@ -146,12 +146,14 @@ function renderDialog(mode) {
   $(".signin-body", dlg).innerHTML = `<h2>${m.h}</h2><p>${m.p}</p>
     <form id="signin-form" novalidate>
       ${m.noEmail ? "" : `<div class="field"><label for="signin-email">Email</label><input id="signin-email" type="email" autocomplete="email" required placeholder="you@email.com" value="${esc(email)}"></div>`}
-      ${m.pw ? `<div class="field"><label for="signin-pw">${mode === "reset" ? "New password" : "Password"}</label><div class="pw-wrap"><input id="signin-pw" type="password" autocomplete="${mode === "signin" ? "current-password" : "new-password"}" required minlength="8" placeholder="${mode === "signin" ? "Your password" : "At least 8 characters"}"><button type="button" class="pw-toggle" aria-label="Show password">Show</button></div></div>` : ""}
+      ${m.pw ? `<div class="field"><label for="signin-pw">${mode === "reset" ? "New password" : "Password"}</label><div class="pw-wrap"><input id="signin-pw" type="password" autocomplete="${mode === "signin" ? "current-password" : "new-password"}" required minlength="8" placeholder="${mode === "signin" ? "Your password" : "8+ characters, letters and a number"}"><button type="button" class="pw-toggle" aria-label="Show password">Show</button></div></div>` : ""}
+      ${mode === "signup" || mode === "reset" ? `<div class="field"><label for="signin-pw2">Confirm password</label><input id="signin-pw2" type="password" autocomplete="new-password" required placeholder="Type it again"></div>` : ""}
+      ${mode === "signup" ? `<label class="consent"><input type="checkbox" id="signin-consent" required><span>I agree to the <a href="terms.html" target="_blank" rel="noopener">Terms and payout rules</a> and the <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a>, and I'm 18 or older or have my parent's or guardian's permission.</span></label>` : ""}
       <button class="btn" type="submit" style="width:100%">${m.btn}</button>
       <p class="msg" id="signin-msg" role="status"></p>
     </form>${alt}`;
   $$("[data-mode]", dlg).forEach((b) => (b.onclick = () => { renderDialog(b.dataset.mode); focusFirst(); }));
-  const tg = $(".pw-toggle", dlg); if (tg) tg.onclick = () => { const i = $("#signin-pw", dlg), show = i.type === "password"; i.type = show ? "text" : "password"; tg.textContent = show ? "Hide" : "Show"; tg.setAttribute("aria-label", show ? "Hide password" : "Show password"); };
+  const tg = $(".pw-toggle", dlg); if (tg) tg.onclick = () => { const i = $("#signin-pw", dlg), show = i.type === "password"; i.type = show ? "text" : "password"; const i2 = $("#signin-pw2", dlg); if (i2) i2.type = i.type; tg.textContent = show ? "Hide" : "Show"; tg.setAttribute("aria-label", show ? "Hide password" : "Show password"); };
   $("#signin-form", dlg).onsubmit = onAuthSubmit;
 }
 function storageOk() { try { const k = "__grove_t"; localStorage.setItem(k, "1"); localStorage.removeItem(k); return true; } catch (e) { return false; } }
@@ -163,7 +165,11 @@ async function onAuthSubmit(e) {
   const msg = $("#signin-msg", dlg), btn = $("button[type=submit]", dlg);
   const say = (t, cls = "") => { msg.className = "msg " + cls; msg.textContent = t; };
   if (!m.noEmail) { const bad = emailProblem(email); if (bad) return say(bad, "err"); }
-  if (m.pw && mode !== "signin" && pw.length < 8) return say("Use a password with at least 8 characters.", "err");
+  if (m.pw && mode !== "signin") {
+    if (pw.length < 8 || !/[a-z]/i.test(pw) || !/\d/.test(pw)) return say("Use at least 8 characters, with at least one letter and one number.", "err");
+    if (pw !== ($("#signin-pw2", dlg)?.value || "")) return say("The two passwords don't match.", "err");
+  }
+  if (mode === "signup" && !$("#signin-consent", dlg)?.checked) return say("Tick the box to agree to the Terms and Privacy policy.", "err");
   if (m.pw && !pw) return say("Enter your password.", "err");
   const next = dlg.dataset.next || location.pathname + location.search;
   if (!storageOk()) return say("This browser is blocking sign-in (private mode or an in-app browser like Messenger or Instagram). Open grovecreators.vercel.app in Chrome or Safari and try again.", "err");

@@ -591,3 +591,19 @@ dialog.signin::backdrop { background: rgba(0, 0, 0, 0.7); }
 .pw-wrap input { padding-right: 64px; width: 100%; }
 .pw-toggle { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: none; border: 0; color: var(--ink-2); font: inherit; font-size: .85rem; cursor: pointer; padding: 6px; }
 .pw-toggle:hover { color: var(--ink); }
+/* Legal pages */
+.legal .wrap { max-width: 760px; padding-top: 56px; padding-bottom: 72px; }
+.legal h1 { font-size: clamp(1.8rem, 4vw, 2.4rem); }
+.legal h2 { font-size: 1.25rem; margin-top: 40px; scroll-margin-top: calc(var(--hdr, 64px) + 16px); }
+.legal p, .legal li { color: var(--ink-2); line-height: 1.7; }
+.legal p { margin-top: 12px; }
+.legal ul { margin: 12px 0 0; padding-left: 20px; display: grid; gap: 8px; }
+.legal b { color: var(--ink); }
+.legal a { color: var(--green); }
+.legal-meta { font-size: .9rem; }
+.legal-toc { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 24px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.legal-toc a { font-size: .92rem; }
+.foot-links { display: flex; gap: 18px; flex-wrap: wrap; }
+.consent { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 14px; font-size: .9rem; color: var(--ink-2); line-height: 1.5; }
+.consent input { margin-top: 4px; accent-color: var(--green); width: 16px; height: 16px; flex: none; }
+.consent a { color: var(--green); }

@@ -8,12 +8,14 @@ export const PLATFORMS = [
 ];
 const METRICS = ["views", "likes", "comments", "shares", "saves"];
 
-let sb = null;
-async function client() {
-  if (sb) return sb;
-  const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm");
-  sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, detectSessionInUrl: true } });
-  return sb;
+let sbP = null;
+// supabase-js is served from our own site (assets/vendor), so no third-party script runs with a creator's session
+function client() {
+  if (!sbP) sbP = (async () => {
+    if (!window.supabase?.createClient) await new Promise((ok, fail) => { const t = document.createElement("script"); t.src = "/assets/vendor/supabase-2.45.4.js"; t.onload = ok; t.onerror = () => { sbP = null; fail(new Error("Couldn't load sign-in. Refresh to try again.")); }; document.head.appendChild(t); });
+    return window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, detectSessionInUrl: true } });
+  })();
+  return sbP;
 }
 const must = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
 
@@ -284,6 +286,13 @@ export async function getQuest(slug) {
   const all = await listQuests({ includeDrafts: true });
   return all.find((q) => q.slug === slug) || null;
 }
+/* Group chat invite links: only creators who joined (and admins) can read them */
+export async function questChat(questId) {
+  if (DEMO) { const q = db().quests.find((x) => x.id === questId) || {}; return { telegram_url: q.details?.telegram_url || "", whatsapp_url: q.details?.whatsapp_url || "" }; }
+  const c = await client();
+  const r = must(await c.from("quest_chat").select("telegram_url, whatsapp_url").eq("quest_id", questId).maybeSingle());
+  return r || {};
+}
 export async function leaderboard(questId) {
   if (DEMO) return demoLeaderboard(questId);
   const c = await client();
@@ -334,7 +343,7 @@ export async function emailSignUp(email, password, redirectPath) {
   if (DEMO) { db().session = { id: "demo-user", email: "you@example.com" }; save(); return { demo: true }; }
   const c = await client();
   const redirect = new URL(redirectPath || location.pathname + location.search, location.origin).href;
-  const { data, error } = await c.auth.signUp({ email, password, options: { emailRedirectTo: redirect } });
+  const { data, error } = await c.auth.signUp({ email, password, options: { emailRedirectTo: redirect, data: { terms_accepted_at: new Date().toISOString(), terms_version: "2026-12-07" } } });
   if (error) throw new Error(authMsg(error.message));
   if (data.user && Array.isArray(data.user.identities) && !data.user.identities.length) throw new Error(authMsg("already registered"));
   return { confirm: !data.session };
@@ -357,14 +366,14 @@ export async function onPasswordRecovery(cb) {
   const c = await client();
   c.auth.onAuthStateChange((e) => { if (e === "PASSWORD_RECOVERY") cb(); });
 }
-// Shared team login for the admin page (username + password). A username without "@" maps to <name>@edencreators.team
-export const TEAM_DOMAIN = "edencreators.team";
+// Admin page login: full email + password only
 export async function signInWithPassword(user, password) {
-  const email = String(user || "").trim().toLowerCase().includes("@") ? String(user).trim().toLowerCase() : String(user || "").trim().toLowerCase() + "@" + TEAM_DOMAIN;
+  const email = String(user || "").trim().toLowerCase();
+  if (!email.includes("@")) throw new Error("Enter your full team email address.");
   if (DEMO) { db().session = { id: "demo-user", email: "you@example.com" }; save(); return; }
   const c = await client();
   const { error } = await c.auth.signInWithPassword({ email, password });
-  if (error) throw new Error(/invalid/i.test(error.message) ? "Wrong username or password." : error.message);
+  if (error) throw new Error(/invalid/i.test(error.message) ? "Wrong email or password." : /rate|seconds/i.test(error.message) ? "Too many tries. Wait a minute, then try again." : error.message);
 }
 export async function signOut() {
   if (DEMO) { db().session = null; save(); return; }
@@ -520,11 +529,16 @@ export const admin = {
   async saveQuest(q, rewards) {
     const row = { slug: q.slug, brand_id: q.brand_id, title: q.title, summary: q.summary || "", brief: q.brief || "", rules: q.rules || "", cover_url: q.cover_url || null,
       hashtags: q.hashtags || [], platforms: q.platforms || [], brief_url: q.brief_url || null, start_at: q.start_at, end_at: q.end_at, published: !!q.published,
-      max_videos_per_creator: Number(q.max_videos_per_creator) || 10, destination_url: q.destination_url || null, rank_by: q.rank_by === "signups" ? "signups" : "engagement", details: q.details || {} };
+      max_videos_per_creator: Number(q.max_videos_per_creator) || 10, destination_url: q.destination_url || null, rank_by: q.rank_by === "signups" ? "signups" : "engagement", details: { ...(q.details || {}) } };
+    // invite links are kept out of the public campaign row
+    const chat = { telegram_url: row.details.telegram_url || null, whatsapp_url: row.details.whatsapp_url || null };
+    delete row.details.telegram_url; delete row.details.whatsapp_url;
+    row.details.has_chat = !!(chat.telegram_url || chat.whatsapp_url);
     const rw = (rewards || []).map((r, i) => ({ type: r.type, title: r.title || "", description: r.description || "", amount: r.amount === "" || r.amount == null ? null : Number(r.amount),
       currency: r.currency || "PHP", rank_from: r.rank_from ? Number(r.rank_from) : null, rank_to: r.rank_to ? Number(r.rank_to) : null, quantity: r.quantity ? Number(r.quantity) : null, image_url: r.image_url || null, sort: i + 1 }));
     if (DEMO) {
       const d = db(); let id = q.id;
+      row.details = { ...row.details, ...chat };
       if (id) Object.assign(d.quests.find((x) => x.id === id), row); else { id = uid(); d.quests.push({ id, created_at: new Date().toISOString(), ...row }); }
       d.rewards = d.rewards.filter((r) => r.quest_id !== id).concat(rw.map((r) => ({ id: uid(), quest_id: id, ...r })));
       save(); return id;
@@ -535,6 +549,8 @@ export const admin = {
     else id = must(await c.from("quests").insert(row).select("id").single()).id;
     must(await c.from("quest_rewards").delete().eq("quest_id", id));
     if (rw.length) must(await c.from("quest_rewards").insert(rw.map((r) => ({ ...r, quest_id: id }))));
+    if (row.details.has_chat) must(await c.from("quest_chat").upsert({ quest_id: id, ...chat, updated_at: new Date().toISOString() }));
+    else must(await c.from("quest_chat").delete().eq("quest_id", id));
     return id;
   },
   async submissions({ questId, status } = {}) {
@@ -593,7 +609,10 @@ export const admin = {
   },
   async creators() {
     if (DEMO) { const d = db(); return d.profiles.filter((p) => p.id !== "demo-user" || d.joins.some((j) => j.user_id === p.id)).map((p) => ({ ...p })); }
-    const c = await client(); return must(await c.from("profiles").select("*").order("created_at", { ascending: false }).limit(2000)).filter((p) => !String(p.email || "").endsWith("@" + TEAM_DOMAIN));
+    const c = await client();
+    const [ps, team] = await Promise.all([must(await c.from("profiles").select("*").order("created_at", { ascending: false }).limit(2000)), must(await c.from("admins").select("user_id"))]);
+    const staff = new Set(team.map((a) => a.user_id));
+    return ps.filter((p) => !staff.has(p.id));
   },
   async joins() {
     if (DEMO) return db().joins;
@@ -648,9 +667,14 @@ export const admin = {
     const { data, error } = await c.rpc("admin_link_events", { p_since: since || null });
     if (error) throw error; return data || [];
   },
-  async brandKeys() {
-    if (DEMO) return db().brands.map((b) => ({ brand_id: b.id, postback_key: "demo-key-" + b.slug }));
-    const c = await client(); return must(await c.from("brand_keys").select("*"));
+  // Keys are stored as fingerprints only: admins can see when a key was made and make a new one (shown once)
+  async brandKeyDates() {
+    if (DEMO) return db().brands.map((b) => ({ brand_id: b.id, created_at: new Date().toISOString() }));
+    const c = await client(); return must(await c.rpc("admin_brand_key_dates"));
+  },
+  async newBrandKey(brandId) {
+    if (DEMO) return "demo-" + Math.random().toString(16).slice(2);
+    const c = await client(); return must(await c.rpc("admin_new_brand_key", { p_brand: brandId }));
   },
   leaderboard,
 };

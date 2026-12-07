@@ -1,5 +1,5 @@
 import { PLATFORM_COLORS as PF_COLORS } from "./charts.js";
-import { getQuest, leaderboard, publicSubmissions, myJoins, joinQuest, submitVideo, mySubmissions, questStatus, rewardsSummary, payouts, PLATFORMS, linkFor, myLinkStats, myProfile, saveProfile, profileComplete, SOCIALS } from "./api.js";
+import { questChat, getQuest, leaderboard, publicSubmissions, myJoins, joinQuest, submitVideo, mySubmissions, questStatus, rewardsSummary, payouts, PLATFORMS, linkFor, myLinkStats, myProfile, saveProfile, profileComplete, SOCIALS } from "./api.js";
 import { TIMEZONE } from "./config.js";
 import { $, $$, esc, safeUrl, safeMedia, num, money, compact, fmtDate, fmtWhen, timeLeft, startsIn, brandDot, mountHeader, openSignIn, toast, REWARD_TYPES, rankLabel, rewardHeadline, coverFor } from "./ui.js";
 
@@ -16,6 +16,7 @@ async function main() {
   document.title = `${Q.title} · ${Q.brand?.name || "Grove"} campaign`;
   JOINED = USER ? (await myJoins()).some((j) => j.quest_id === Q.id) : false;
   if (USER) PROFILE = await myProfile().catch(() => null);
+  if (JOINED) await loadChat();
   render();
   loadBoard(); loadVideos(); if (JOINED) { loadMine(); loadLink(); }
 }
@@ -245,8 +246,11 @@ function briefHTML() {
       </aside>
     </div>`;
 }
+let CHAT = {};
+async function loadChat() { try { CHAT = await questChat(Q.id); } catch (e) { CHAT = {}; } }
 function communityHTML() {
-  const d = D(); if (!safeUrl(d.telegram_url) && !safeUrl(d.whatsapp_url)) return "";
+  const d = CHAT;
+  if (!safeUrl(d.telegram_url) && !safeUrl(d.whatsapp_url)) return D().has_chat && !JOINED ? `<div class="community"><div><h3>Questions? Join the creator community</h3><p>Join this campaign to get the links to the creator group chats on Telegram and WhatsApp.</p></div></div>` : "";
   return `<div class="community"><div><h3>Questions? Join the creator community</h3><p>Ask the team, swap ideas, and hear about new campaigns first.</p></div>
     <div class="community-btns">${safeUrl(d.telegram_url) ? `<a class="btn btn-tg" href="${esc(d.telegram_url)}" target="_blank" rel="noopener">Telegram group</a>` : ""}${safeUrl(d.whatsapp_url) ? `<a class="btn btn-wa" href="${esc(d.whatsapp_url)}" target="_blank" rel="noopener">WhatsApp group</a>` : ""}</div></div>`;
 }
@@ -396,7 +400,7 @@ async function onJoin(e) {
   const b = e?.currentTarget || $("#join-btn") || $("#join-btn-2") || document.createElement("button");
   if (!profileComplete(PROFILE)) { profileDialog(); return; }
   b.disabled = true; b.textContent = "Joining…";
-  try { await joinQuest(Q.id); toast("You joined the campaign"); JOINED = true; Q.stats.creators++; render(); loadBoard(); loadVideos(); loadMine(); loadLink(); showTab(HT() ? "join" : "submit", true); }
+  try { await joinQuest(Q.id); toast("You joined the campaign"); JOINED = true; Q.stats.creators++; await loadChat(); render(); loadBoard(); loadVideos(); loadMine(); loadLink(); showTab(HT() ? "join" : "submit", true); }
   catch (err) { b.disabled = false; b.textContent = "Join this campaign"; toast(err.message); }
 }
 function profileDialog() {
