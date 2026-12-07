@@ -25,7 +25,7 @@ function renderFacts() {
   const { cash, items } = live.reduce((a, q) => { const s = rewardsSummary(q.rewards); a.cash += s.cash; a.items.push(...s.items); return a; }, { cash: 0, items: [] });
   const creators = live.reduce((a, q) => a + (q.stats?.creators || 0), 0);
   $("#hero-facts").innerHTML = live.length
-    ? `<span><b>${money(cash)}</b> in live cash rewards</span>${items.length ? `<span><b>${num(items.length)}</b> gadget prize${items.length === 1 ? "" : "s"}</span>` : ""}<span><b>${num(live.length)}</b> live campaign${live.length === 1 ? "" : "s"}</span><span><b>${num(creators)}</b> creators joined</span>`
+    ? `<span><b>${money(cash)}</b> in live cash rewards</span>${items.length ? `<span><b>${num(items.length)}</b> gadget prize${items.length === 1 ? "" : "s"}</span>` : ""}<span><b>${num(live.length)}</b> live campaign${live.length === 1 ? "" : "s"}</span>`
     : "New campaigns are on the way.";
 }
 function renderMosaic() {

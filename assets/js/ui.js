@@ -1,5 +1,5 @@
 // Shared UI helpers: header, sign-in dialog, formatting
-import { DEMO, getUser, sendMagicLink, signOut, onAuth, isAdmin } from "./api.js";
+import { DEMO, getUser, sendMagicLink, signOut, onAuth, isAdmin, rewardsSummary } from "./api.js";
 import { CURRENCY, TIMEZONE } from "./config.js";
 
 export const $ = (s, r = document) => r.querySelector(s);
@@ -152,8 +152,9 @@ export function coverFor(q) {
 
 export function ticketHTML(q, opts = {}) {
   const st = opts.status;
-  const top = topReward(q.rewards);
-  const more = Math.max(0, (q.rewards || []).length - 1);
+  const sum = rewardsSummary(q.rewards);
+  const top = sum.cash ? { label: "Total rewards", value: money(sum.cash) } : topReward(q.rewards);
+  const more = sum.cash && sum.items.length ? `+ ${sum.items.length} gadget prize${sum.items.length === 1 ? "" : "s"}` : "";
   const when = st === "live" ? "Ends " + fmtDate(q.end_at) : st === "soon" ? "Opens " + fmtDate(q.start_at) : "Ended " + fmtDate(q.end_at);
   const cover = coverFor(q);
   return `<a class="ticket" href="quest.html?q=${encodeURIComponent(q.slug)}" style="--brand:${esc(q.brand?.color || "#86C633")}">
@@ -164,7 +165,7 @@ export function ticketHTML(q, opts = {}) {
       <div class="ticket-prize">
         <span class="stub-label">${esc(top.label)}</span>
         <span class="stub-value">${esc(top.value)}</span>
-        ${more ? `<span class="stub-more">+${more} more reward${more === 1 ? "" : "s"}</span>` : ""}
+        ${more ? `<span class="stub-more">${esc(more)}</span>` : ""}
       </div>
     </div>
     <div class="ticket-main">
@@ -172,7 +173,6 @@ export function ticketHTML(q, opts = {}) {
       <p class="ticket-sum">${esc(q.summary)}</p>
       <div class="ticket-meta">
         <span>${esc(when)}</span>
-        <span><b>${num(q.stats?.creators)}</b> joined</span>
         ${opts.joined ? '<span class="you">You joined</span>' : ""}
       </div>
     </div>
