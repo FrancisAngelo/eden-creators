@@ -313,7 +313,7 @@ function rulesHTML() {
   const col = (t, arr, cls) => `<div><h3>${t}</h3><ul class="${cls}">${arr.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`;
   return `${HT() ? `<h2>The brief</h2>${briefHTML().replace('<div class="brief" style="margin-top:36px">', '<div class="brief" style="margin-top:12px">')}<h2 style="margin-top:44px">What makes a video qualify</h2>` : "<h2>What makes a video qualify</h2>"}<p class="intro">A video counts toward rewards only if it meets all of these. Every video is reviewed by the team.</p>
     <div class="rules-grid">${video.length ? col("The video", video, "checks") : ""}${col("Posting", postingAll, "checks")}${col("Not allowed", notAll, "crosses")}</div>
-    <div class="crosspost-note"><strong>Posted the same video on several apps?</strong> ${SUB() ? "It counts as one video. Submit just one link for it, ideally the post with the most views." : `It counts as one entry, but views and engagement from every app are added together. ${HT() ? "We match them up when we find your posts." : "Submit all the links in one form."}`}</div>`;
+    <div class="crosspost-note"><strong>Posted the same video on several apps?</strong> ${SUB() ? "Add each link to the same form. It counts as one video, and views from every app are added together." : `It counts as one entry, but views and engagement from every app are added together. ${HT() ? "We match them up when we find your posts." : "Submit all the links in one form."}`}</div>`;
 }
 function faqHTML() {
   const d = D(), rs = Q.rewards || [], t = new Set(rs.map((r) => r.type));
@@ -324,8 +324,8 @@ function faqHTML() {
     ...(t.has("bounty") && !POOL() ? [["How does pay per video work?", `Every approved video earns ${money(rs.find((r) => r.type === "bounty").amount)}${rs.find((r) => r.type === "bounty").quantity ? `, first come first served, until ${num(rs.find((r) => r.type === "bounty").quantity)} videos are paid across the campaign` : ""}${PER() ? `. Each creator can be paid for up to ${num(PER())} videos` : ""}${rs.find((r) => r.type === "bounty").quantity || PER() ? ". After that, approved videos still count toward the top prizes" : ""}. Low-effort or off-brief videos aren't approved.`]] : []),
     ...(t.has("commission") && !list(d.faq).some((x) => /commission/i.test(x.split("\n")[0])) ? [["How does the commission work?", `You earn ${Number(rs.find((r) => r.type === "commission").amount)}% on eligible payments from people who join through your creator link.`]] : []),
     ...(t.has("picked") ? [["How do the bonus prizes work?", rs.filter((r) => r.type === "picked").map((r) => `${r.title || "Bonus prize"}: ${r.description || "picked by the team"}`).join(" ")]] : []),
-    ...(SUB() ? [["How do I submit my video?", "Post it, then open How to join and paste the post link. One link per post. We review links within 24 hours, and approved videos show up on the leaderboard."]] : HT() ? [["Do I need to submit my videos?", `No. Post with ${TAG() || "the campaign hashtag"} from an account in your profile and we'll find it. Finding and checking new videos takes up to 24 hours, so yours will show up under How to join and on the leaderboard within a day of posting.`]] : []),
-    SUB() ? ["If I post the same video on several platforms, does it count more than once?", "No. Each video counts once, so submit one link per video, ideally the post with the most views. Reposting the same video doesn't count as a new video."]
+    ...(SUB() ? [["How do I submit my video?", "Post it, then open How to join and paste the post link for each app you posted it on, all in one form. We review it within 24 hours, and approved videos show up on the leaderboard."]] : HT() ? [["Do I need to submit my videos?", `No. Post with ${TAG() || "the campaign hashtag"} from an account in your profile and we'll find it. Finding and checking new videos takes up to 24 hours, so yours will show up under How to join and on the leaderboard within a day of posting.`]] : []),
+    SUB() ? ["If I post the same video on several platforms, does it count more than once?", "It counts as one video. Add every link for it in the same form, and views from all of them are added together. Posting it again on the same app doesn't count as a new video."]
       : ["If I post the same video on several platforms, does it count more than once?", "No, it counts as one entry. Views and engagement from every platform are added together, so cross-posting still helps your total."],
     ["How do you check my numbers?", "We review your public posts on every platform you submitted. Keep your videos public until winners are announced. The team may message you to confirm your numbers."],
     ["When and how do I get my reward?", "After the campaign ends, the team verifies the final numbers and emails everyone who earned a reward. The payout rules (linked at the bottom of the page) explain timing and payment methods."],
@@ -407,25 +407,36 @@ function submitLinkHTML(st) {
   if (st !== "live") return `<p class="muted" style="margin-top:20px">${st === "soon" ? `Links open ${esc(fmtDate(Q.start_at))}.` : "This campaign has ended, so it's no longer taking videos."}</p>`;
   return `<h3 class="steps-h" id="submit">Submit your post</h3>
     <form class="form-card submit-link" id="link-form" novalidate>
-      <div class="field"><label for="f-link">Post link ${tip("One link per video. Posted the same video on several apps? Submit just the one with the most views. Open your post, tap Share, then Copy link. We review links within 24 hours.", "How to submit")}</label><input id="f-link" inputmode="url" autocomplete="off" required placeholder="Paste your post link"></div>
-      <button class="btn" type="submit">Submit link</button>
+      <p class="faint small" style="margin:0 0 14px">One video per form. Posted it on more than one app? Add each link ${tip("Paste the post link from each app where you posted this video. Open the post, tap Share, then Copy link. It counts as one video, and views from every link are added together. We review within 24 hours.", "How to submit")}</p>
+      ${linkPlats().map(([k, l]) => `<div class="field"><label for="f-${k}">${esc(l)} link</label><input id="f-${k}" data-plat="${k}" inputmode="url" autocomplete="off" placeholder="Paste your ${esc(l)} post link"></div>`).join("")}
+      <button class="btn" type="submit">Submit video</button>
       <p class="msg" id="link-msg" role="status"></p>
     </form>`;
 }
+const linkPlats = () => { const ok = Q.platforms?.length ? Q.platforms : PLATFORMS.map(([k]) => k); return PLATFORMS.filter(([k]) => ok.includes(k)); };
 async function onSubmitLink(e) {
   e.preventDefault();
-  const inp = $("#f-link"), msg = $("#link-msg"), btn = $("#link-form button[type=submit]");
-  let v = inp.value.trim(); if (v && !/^https?:\/\//i.test(v)) v = "https://" + v;
-  const plat = platformOf(v);
-  inp.classList.remove("invalid");
-  if (!plat) { inp.classList.add("invalid"); msg.className = "msg err"; msg.textContent = "Paste the link to your post on TikTok, Instagram, Facebook, Threads, YouTube or X."; inp.focus(); return; }
-  if (!isPostLink(plat, v)) { inp.classList.add("invalid"); msg.className = "msg err"; msg.textContent = "That looks like a profile or page link. Open your post, tap Share, then Copy link, and paste that."; inp.focus(); return; }
-  if ((Q.platforms || []).length && !Q.platforms.includes(plat)) { inp.classList.add("invalid"); msg.className = "msg err"; msg.textContent = "This campaign doesn't take posts from that app."; return; }
+  const msg = $("#link-msg"), btn = $("#link-form button[type=submit]"), links = {};
+  const fail = (inp, t) => { inp.classList.add("invalid"); inp.focus(); msg.className = "msg err"; msg.textContent = t; };
+  for (const inp of $$("#link-form [data-plat]")) {
+    inp.classList.remove("invalid");
+    let v = inp.value.trim(); if (!v) continue;
+    if (!/^https?:\/\//i.test(v)) v = "https://" + v;
+    const k = inp.dataset.plat, name = (PLATFORMS.find(([x]) => x === k) || [k, k])[1];
+    if (platformOf(v) !== k) return fail(inp, `That isn't a ${name} link. Paste it in the right box.`);
+    if (!isPostLink(k, v)) return fail(inp, `That ${name} link looks like a profile or page. Open your post, tap Share, then Copy link.`);
+    links[k] = v;
+  }
+  const ks = Object.keys(links);
+  if (!ks.length) { const first = $("#link-form [data-plat]"); return fail(first, "Add at least one post link."); }
+  const names = ks.map((k) => (PLATFORMS.find(([x]) => x === k) || [k, k])[1]);
   const today = new Date().toLocaleDateString("en-CA", { timeZone: TIMEZONE });
-  const name = (PLATFORMS.find(([k]) => k === plat) || [plat, plat])[1];
   btn.disabled = true; msg.className = "msg"; msg.textContent = "Submitting…";
-  try { await submitVideo(Q.id, { title: name + " post", posted_on: today, ad_permission: false, [plat]: v }); inp.value = ""; msg.className = "msg ok"; msg.textContent = "Submitted. We'll review it, usually within 24 hours."; loadMine(); }
-  catch (err) { msg.className = "msg err"; msg.textContent = err.message.replace(/^.*?:\s*(?=[A-Z])/, ""); }
+  try {
+    await submitVideo(Q.id, { title: names.join(" + ") + " video", posted_on: today, ad_permission: false, ...links });
+    $$("#link-form [data-plat]").forEach((x) => (x.value = ""));
+    msg.className = "msg ok"; msg.textContent = "Submitted. We'll review it, usually within 24 hours."; loadMine();
+  } catch (err) { msg.className = "msg err"; msg.textContent = err.message.replace(/^.*?:\s*(?=[A-Z])/, ""); }
   btn.disabled = false;
 }
 function postHTML(st) {
