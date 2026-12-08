@@ -652,3 +652,9 @@ html, body { overflow-x: clip; }
   .sub-list .mine-sub { grid-template-columns: 1fr auto; }
   .sub-list .mine-sub > .small:not(.pill) { display: none; }
 }
+.earn-card { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px 24px; padding: 22px 24px; margin-bottom: 16px; border-radius: 18px; border: 1px solid rgba(134, 198, 51, .45); background: radial-gradient(120% 160% at 0% 0%, rgba(134, 198, 51, .18), transparent 60%), var(--card); }
+.earn-card .k { display: block; font-weight: 600; color: var(--ink-2); font-size: .9rem; }
+.earn-card b { display: block; margin-top: 4px; font-family: "Chakra Petch", system-ui, sans-serif; font-size: clamp(2.2rem, 6vw, 3rem); line-height: 1; color: var(--green); }
+.earn-card .s { display: block; margin-top: 8px; color: var(--ink-2); font-size: .92rem; }
+.earn-card p { max-width: 380px; margin: 0; }
+.earn-card a { color: var(--green); }

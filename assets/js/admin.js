@@ -355,7 +355,7 @@ function review() {
   $("#panel").innerHTML = `<section class="card"><h2>Review videos</h2><p class="hint">Approved and Featured videos show on the campaign page and count toward rewards. Featured videos are pinned first. Reject low-effort videos and anything with flagged engagement until you've checked the post yourself.</p>
     <div class="toolbar">
       <select id="rv-quest">${qOptions(f.quest, true)}</select>
-      <select id="rv-status">${[["pending", "To review"], ["approved", "Approved"], ["featured", "Featured"], ["rejected", "Rejected"], ["", "All"]].map(([v, l]) => `<option value="${v}" ${v === f.status ? "selected" : ""}>${l}${v ? ` (${counts[v]})` : ""}</option>`).join("")}</select>
+      <datalist id="reject-reasons">${["Missing the campaign hashtag or tag in the caption", "Not posted from an account in your profile", "Post is private or was deleted", "Doesn't show the product on screen as the brief asks", "Shows another brand or a claim the product doesn't support", "Same as a video you already submitted", "Posted outside the campaign dates", "Not a link to a single post"].map((x) => `<option value="${esc(x)}">`).join("")}</datalist><select id="rv-status">${[["pending", "To review"], ["approved", "Approved"], ["featured", "Featured"], ["rejected", "Rejected"], ["", "All"]].map(([v, l]) => `<option value="${v}" ${v === f.status ? "selected" : ""}>${l}${v ? ` (${counts[v]})` : ""}</option>`).join("")}</select>
       <input class="grow" id="rv-q" type="search" placeholder="Search creator, email, or title" value="${esc(f.q)}">
       <label class="switch small"><input type="checkbox" id="rv-ads" ${f.ads ? "checked" : ""}> Ad-ready only</label>
     </div>
@@ -366,7 +366,7 @@ function review() {
       <td><b>${esc(s.title)}</b><div class="faint small">Posted ${esc(s.posted_on)}</div><div class="links">${linksHTML(s)}</div>${s.ad_permission ? '<span class="pill approved" style="margin:6px 6px 0 0">OK to run as ad</span>' : ""}${ownerCheck(s).map((x) => `<span class="${x.ok ? "pill approved" : "flag"}" style="margin:6px 6px 0 0">${esc(x.t)}</span>`).join("")}${ownerCheck(s).length ? "" : '<div class="faint small" style="margin-top:6px">Open the link to check it\'s from their account.</div>'}${flags(s).map((x) => `<span class="flag">${esc(x)}</span>`).join("")}</td>
       <td class="small">${esc(questName(s.quest_id))}</td>
       <td><div class="seg-a">${[["approved", "Approve"], ["featured", "Feature"], ["rejected", "Reject"], ["pending", "Undo"]].map(([v, l]) => `<button type="button" data-s="${v}" aria-pressed="${s.status === v}">${l}</button>`).join("")}</div><span class="saved"></span></td>
-      <td><input class="note" value="${esc(s.admin_note || "")}" placeholder="Shown if rejected"></td></tr>`).join("") || `<tr><td colspan="6" class="faint" style="padding:24px">${f.status === "pending" ? "All caught up. Nothing waiting for review." : "No videos match."}</td></tr>`}
+      <td><input class="note" list="reject-reasons" value="${esc(s.admin_note || "")}" placeholder="Reason, needed to reject"></td></tr>`).join("") || `<tr><td colspan="6" class="faint" style="padding:24px">${f.status === "pending" ? "All caught up. Nothing waiting for review." : "No videos match."}</td></tr>`}
     </tbody></table></div></section>`;
   $("#rv-quest").onchange = (e) => { f.quest = e.target.value; review(); };
   $("#rv-status").onchange = (e) => { f.status = e.target.value; review(); };
@@ -376,6 +376,8 @@ function review() {
     const s = S.subs.find((x) => x.id === tr.dataset.id), msg = $(".saved", tr);
     $$(".seg-a button", tr).forEach((b) => b.onclick = async () => {
       if (s.status === b.dataset.s) return;
+      // a rejection always tells the creator why
+      if (b.dataset.s === "rejected" && !$(".note", tr).value.trim()) { msg.className = "saved err"; msg.textContent = "Pick or type a reason first"; $(".note", tr).focus(); return; }
       $$(".seg-a button", tr).forEach((x) => (x.disabled = true));
       try { await admin.review(s.id, b.dataset.s, $(".note", tr).value); s.status = b.dataset.s; msg.className = "saved"; msg.textContent = "Saved"; $("#pending-count").textContent = S.subs.filter((x) => x.status === "pending").length || ""; setTimeout(review, 500); }
       catch (e) { msg.className = "saved err"; msg.textContent = "Couldn't save"; $$(".seg-a button", tr).forEach((x) => (x.disabled = false)); }

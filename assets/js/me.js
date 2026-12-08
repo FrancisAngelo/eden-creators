@@ -1,4 +1,4 @@
-import { myProfile, saveProfile, myJoins, mySubmissions, listQuests, questStatus, myLinkStats, myLinkPlatforms, linkFor, PLATFORMS, socialsLockedUntil, SOCIAL_COOLDOWN_DAYS } from "./api.js?v=s2";
+import { leaderboard, myProfile, saveProfile, myJoins, mySubmissions, listQuests, questStatus, myLinkStats, myLinkPlatforms, linkFor, PLATFORMS, socialsLockedUntil, SOCIAL_COOLDOWN_DAYS } from "./api.js?v=s2";
 import { barList, lineChart, compactNum, PLATFORM_COLORS } from "./charts.js?v=s2";
 import { $, $$, esc, safeUrl, num, fmtDate, timeLeft, mountHeader, doSignOut, toast, topReward, coverFor } from "./ui.js?v=s2";
 
@@ -18,11 +18,12 @@ async function main() {
   const order = { live: 0, soon: 1, ended: 2 };
   const mine = joins.map((j) => byId.get(j.quest_id)).filter(Boolean).sort((a, b) => order[questStatus(a)] - order[questStatus(b)] || new Date(a.end_at) - new Date(b.end_at));
   D = { profile, subs, mine, links, linkPf, byId };
+  D.earn = await estimateEarnings(profile, subs, mine).catch(() => ({ total: 0, videos: 0, prizes: 0, rows: [] }));
   const ok = subs.filter((s) => s.status === "approved" || s.status === "featured");
   $("#me").innerHTML = `
   <div class="me-head">
     <h1>Hi${profile.display_name ? ", " + esc(profile.display_name) : ""}</h1>
-    <p class="muted">${num(mine.length)} campaign${mine.length === 1 ? "" : "s"} · ${num(ok.length)} approved video${ok.length === 1 ? "" : "s"} · ${compactNum(ok.reduce((a, v) => a + vEng(v), 0))} engagement</p>
+    <p class="muted">${num(mine.length)} campaign${mine.length === 1 ? "" : "s"} · ${num(ok.length)} approved video${ok.length === 1 ? "" : "s"} · ${compactNum(ok.reduce((a, v) => a + vEng(v), 0))} engagement${D.earn?.total ? " · " + peso(D.earn.total) + " estimated" : ""}</p>
   </div>
   <div class="me-tabs" role="tablist" aria-label="Your creator account">${TABS.map(([k, l]) => `<button type="button" role="tab" id="tab-${k}" aria-controls="me-panel" data-tab="${k}">${l}${k === "videos" && subs.some((s) => s.status === "pending") ? `<span class="tab-dot" aria-label="videos in review"></span>` : ""}</button>`).join("")}</div>
   <div id="me-panel" role="tabpanel" class="me-panel"></div>`;
@@ -49,6 +50,32 @@ const vEng = (v) => latestByPlatform(v.engagement).reduce((a, e) => a + M.reduce
 const linkOf = (qid) => D.links.find((l) => l.quest_id === qid);
 const whenText = (q) => { const st = questStatus(q); return st === "live" ? timeLeft(q.end_at) : st === "soon" ? "Opens " + fmtDate(q.start_at) : "Ended " + fmtDate(q.end_at); };
 
+/* Estimated cash earnings: pay for approved videos (with the campaign's caps) plus any prize for your current rank */
+async function estimateEarnings(profile, subs, mine) {
+  const out = { total: 0, videos: 0, prizes: 0, rows: [] };
+  for (const q of mine) {
+    const rs = q.rewards || [], bounty = rs.find((r) => r.type === "bounty"), prizes = rs.filter((r) => r.type === "fixed_prize");
+    if (!bounty && !prizes.length) continue;
+    const myOk = subs.filter((s) => s.quest_id === q.id && (s.status === "approved" || s.status === "featured")).length;
+    const cap = Number(q.details?.paid_per_creator) || Infinity;
+    const board = myOk ? await leaderboard(q.id).catch(() => []) : [];
+    let vid = 0;
+    if (bounty && myOk) {
+      const amt = Number(bounty.amount) || 0, mineN = Math.min(myOk, cap);
+      const used = board.filter((b) => b.user_id !== profile.id).reduce((a, b) => a + Math.min(Number(b.videos) || 0, cap), 0);
+      const left = bounty.quantity ? Math.max(0, bounty.quantity - used) : Infinity;
+      vid = Math.min(mineN, left) * amt;
+    }
+    const me = board.find((b) => b.user_id === profile.id);
+    const prize = me && Number(me.engagement) > 0 ? prizes.filter((r) => me.rank >= (r.rank_from || 1) && me.rank <= (r.rank_to || r.rank_from || 1)).reduce((a, r) => a + (Number(r.amount) || 0), 0) : 0;
+    if (vid || prize) out.rows.push({ q, vid, prize, rank: me?.rank });
+    out.videos += vid; out.prizes += prize;
+  }
+  out.total = out.videos + out.prizes;
+  return out;
+}
+const peso = (n) => "₱" + Math.round(n).toLocaleString("en-PH");
+
 /* Overview: the numbers, what to do next, and where you're strong */
 function overview() {
   const { subs, mine, links } = D;
@@ -61,11 +88,16 @@ function overview() {
   if (pending.length) todo.push(`<li><span>${num(pending.length)} video${pending.length === 1 ? " is" : "s are"} in review. We'll update the status here.</span><a class="btn btn-ghost btn-sm" href="#videos">See videos</a></li>`);
   if (!mine.length) todo.push(`<li><span>Join your first campaign to get started.</span><a class="btn btn-sm" href="index.html#quests">Browse campaigns</a></li>`);
   $("#me-panel").innerHTML = `
+    <div class="earn-card">
+      <div><span class="k">Estimated earnings</span><b>${peso(D.earn.total)}</b>
+        <span class="s">${D.earn.total ? `${peso(D.earn.videos)} from approved videos${D.earn.prizes ? ` + ${peso(D.earn.prizes)} prize if you keep your rank` : ""}` : pending.length ? "Your earnings show here once your videos are approved." : "Get videos approved to start earning."}</span></div>
+      <p class="faint small">Final amounts are confirmed after each campaign ends. Referral commission is paid by the brand and isn't included. <a href="terms.html#payouts">Payout rules</a></p>
+    </div>
     <div class="me-stats">
       <div><span class="k">Live campaigns</span><b>${num(live.length)}</b><span class="s">${num(mine.length)} joined in total</span></div>
       <div><span class="k">Approved videos</span><b>${num(ok.length)}</b><span class="s">${num(pending.length)} in review</span></div>
       <div><span class="k">Engagement</span><b>${compactNum(ok.reduce((a, v) => a + vEng(v), 0))}</b><span class="s">Latest numbers</span></div>
-      <div><span class="k">Sign-ups</span><b>${num(sign)}</b><span class="s">${num(opens)} link opens</span></div>
+      ${sign || opens ? `<div><span class="k">Sign-ups</span><b>${num(sign)}</b><span class="s">${num(opens)} link opens</span></div>` : ""}
     </div>
     ${todo.length ? `<section class="me-block"><h2>Next up</h2><ul class="todo">${todo.join("")}</ul></section>` : ""}
     <div id="strengths"></div>`;
