@@ -38,7 +38,7 @@ export function startsIn(iso) {
 export function initials(name) { return String(name || "?").trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase(); }
 export function brandDot(b) {
   if (!b) return '<span class="brand-dot">?</span>';
-  return b.logo_url && safeMedia(b.logo_url) ? `<span class="brand-dot"><img src="${esc(b.logo_url)}" alt=""></span>` : `<span class="brand-dot">${esc(initials(b.name).slice(0, 1))}</span>`;
+  return b.logo_url && safeMedia(b.logo_url) ? `<span class="brand-dot"><img src="${esc(b.logo_url)}" alt="${esc(b.name || "")} logo"></span>` : `<span class="brand-dot">${esc(initials(b.name).slice(0, 1))}</span>`;
 }
 export function toast(text) {
   const t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); t.textContent = text;
@@ -106,8 +106,17 @@ export async function mountHeader(active) {
   ensureDialog();
   const setH = () => document.documentElement.style.setProperty("--hdr", host.offsetHeight + "px");
   setH(); addEventListener("resize", setH);
+  // say clearly that sign-in worked (on some pages only the header changes)
+  try { const h = sessionStorage.getItem("grove_hello"); if (h && user) { sessionStorage.removeItem("grove_hello"); setTimeout(() => toast(h === "new" ? "Welcome to Grove! Your account is ready." : "You're signed in."), 300); } } catch (e) {}
   return user;
 }
+/* If a page is still "Loading…" after a while (slow connection or a blocked script), say so and offer a retry */
+setTimeout(() => {
+  const stuck = [...document.querySelectorAll("main .empty, main .muted, main p, main div")].filter((el) => !el.children.length && /^Loading/i.test(el.textContent.trim()));
+  if (!stuck.length) return;
+  stuck.forEach((el) => { el.innerHTML = `This is taking too long. Check your connection, then <button type="button" class="linkish" data-retry>try again</button>.`; });
+  document.querySelectorAll("[data-retry]").forEach((b) => (b.onclick = () => location.reload()));
+}, 15000);
 let dlg;
 const MODES = {
   signin: { h: "Sign in to Grove", p: "Welcome back. Sign in with your email and password.", btn: "Sign in", pw: true },
@@ -146,7 +155,8 @@ function renderDialog(mode) {
   $(".signin-body", dlg).innerHTML = `<h2>${m.h}</h2><p>${m.p}</p>
     <form id="signin-form" novalidate>
       ${m.noEmail ? "" : `<div class="field"><label for="signin-email">Email</label><input id="signin-email" type="email" autocomplete="email" required placeholder="you@email.com" value="${esc(email)}"></div>`}
-      ${m.pw ? `<div class="field"><label for="signin-pw">${mode === "reset" ? "New password" : "Password"}</label><div class="pw-wrap"><input id="signin-pw" type="password" autocomplete="${mode === "signin" ? "current-password" : "new-password"}" required minlength="8" placeholder="${mode === "signin" ? "Your password" : "8+ characters, letters and a number"}"><button type="button" class="pw-toggle" aria-label="Show password">Show</button></div></div>` : ""}
+      ${m.pw ? `<div class="field"><label for="signin-pw">${mode === "reset" ? "New password" : "Password"}</label><div class="pw-wrap"><input id="signin-pw" type="password" autocomplete="${mode === "signin" ? "current-password" : "new-password"}" required minlength="8" aria-describedby="pw-hint" placeholder="${mode === "signin" ? "Your password" : "8+ characters, letters and a number"}"><button type="button" class="pw-toggle" aria-label="Show password">Show</button></div></div>` : ""}
+      ${mode === "signup" || mode === "reset" ? `<p class="pw-hint" id="pw-hint">Use at least 8 characters, with letters and at least one number.</p>` : ""}
       ${mode === "signup" || mode === "reset" ? `<div class="field"><label for="signin-pw2">Confirm password</label><input id="signin-pw2" type="password" autocomplete="new-password" required placeholder="Type it again"></div>` : ""}
       ${mode === "signup" ? `<label class="consent"><input type="checkbox" id="signin-consent" required><span>I agree to the <a href="terms.html" target="_blank" rel="noopener">Terms and payout rules</a> and the <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a>, and I'm 18 or older or have my parent's or guardian's permission.</span></label>` : ""}
       <button class="btn" type="submit" style="width:100%">${m.btn}</button>
@@ -175,8 +185,8 @@ async function onAuthSubmit(e) {
   if (!storageOk()) return say("This browser is blocking sign-in (private mode or an in-app browser like Messenger or Instagram). Open grovecreators.vercel.app in Chrome or Safari and try again.", "err");
   btn.disabled = true; say("One moment…");
   try {
-    if (mode === "signin") { const r = await emailSignIn(email, pw); say(r.demo ? "Demo mode: you're signed in." : "Signed in.", "ok"); setTimeout(() => (location.href = next), 300); return; }
-    if (mode === "signup") { const r = await emailSignUp(email, pw, next); if (r.demo || !r.confirm) { say("Account created. You're signed in.", "ok"); setTimeout(() => (location.href = next), 400); return; } say(`Almost there. We sent a confirmation link to ${email}. Open it to finish creating your account.`, "ok"); }
+    if (mode === "signin") { const r = await emailSignIn(email, pw); say(r.demo ? "Demo mode: you're signed in." : "Signed in.", "ok"); try { sessionStorage.setItem("grove_hello", "in"); } catch (e) {} setTimeout(() => (location.href = next), 300); return; }
+    if (mode === "signup") { const r = await emailSignUp(email, pw, next); if (r.demo || !r.confirm) { say("Account created. You're signed in.", "ok"); try { sessionStorage.setItem("grove_hello", "new"); } catch (e) {} setTimeout(() => (location.href = next), 400); return; } say(`Almost there. We sent a confirmation link to ${email}. Open it to finish creating your account.`, "ok"); }
     if (mode === "forgot") { await sendPasswordReset(email); say(`If there's an account for ${email}, a reset link is on its way.`, "ok"); }
     if (mode === "link") { const r = await sendMagicLink(email, next); if (r.demo) { say("Demo mode: you're signed in.", "ok"); setTimeout(() => location.reload(), 600); return; } say(`Check ${email} for your sign-in link. It can take a minute.`, "ok"); }
     if (mode === "reset") { await updatePassword(pw); say("Password saved. You're signed in.", "ok"); setTimeout(() => { dlg.close(); location.href = "index.html"; }, 700); return; }
@@ -219,7 +229,7 @@ export function ticketHTML(q, opts = {}) {
   const cover = coverFor(q);
   return `<a class="ticket" href="quest.html?q=${encodeURIComponent(q.slug)}" style="--brand:${esc(q.brand?.color || "#86C633")}">
     <div class="ticket-cover">
-      ${cover ? `<img src="${esc(cover)}" alt="" loading="lazy">` : `<span class="cover-fallback">${esc(q.brand?.name || "")}</span>`}
+      ${cover ? `<img src="${esc(cover)}" alt="${esc((q.brand?.name || "") + " campaign")}" loading="lazy">` : `<span class="cover-fallback">${esc(q.brand?.name || "")}</span>`}
       <span class="ticket-brand">${brandDot(q.brand)}${esc(q.brand?.name || "")}</span>
       <span class="status-tag ${st}">${st === "live" ? `<i class="dot"></i><span data-countdown="${esc(q.end_at)}">${esc(countdown(q.end_at))}</span> left` : st === "soon" ? esc(startsIn(q.start_at)) : "Ended"}</span>
       <div class="ticket-prize">

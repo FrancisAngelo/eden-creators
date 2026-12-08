@@ -5,14 +5,20 @@ import { $, $$, esc, safeUrl, safeMedia, num, money, compact, fmtDate, fmtWhen, 
 
 const slug = new URLSearchParams(location.search).get("q") || "";
 let Q, USER, JOINED = false, PROFILE = null;
-const HT = () => Q?.details?.mode === "hashtag";
+// "hashtag": we find posts by hashtag. "link": creators paste their post link. Both use the simple How to join layout (no separate Submit tab).
+const HT = () => ["hashtag", "link"].includes(Q?.details?.mode);
+const SUB = () => Q?.details?.mode === "link";
+// Show rewards as one prize pool, without per-prize amounts
+const POOL = () => !!Q?.details?.hide_breakdown;
+const LINK_HOSTS = [["tiktok", /(^|\.)tiktok\.com$/i], ["instagram", /(^|\.)instagram\.com$/i], ["facebook", /(^|\.)(facebook\.com|fb\.watch|fb\.com)$/i], ["threads", /(^|\.)threads\.(net|com)$/i], ["youtube", /(^|\.)(youtube\.com|youtu\.be)$/i], ["x", /(^|\.)(x\.com|twitter\.com)$/i]];
+function platformOf(url) { try { const h = new URL(url).hostname; return (LINK_HOSTS.find(([, re]) => re.test(h)) || [null])[0]; } catch (e) { return null; } }
 const TAG = () => (Q?.hashtags || [])[0] || "";
 const PER = () => Number(Q?.details?.paid_per_creator) || 0;
 
 async function main() {
   USER = await mountHeader();
   try { Q = await getQuest(slug); } catch (e) { console.error(e); }
-  if (!Q) { $("#quest").innerHTML = '<div class="wrap" style="padding:80px 0"><div class="empty">This campaign doesn\'t exist or isn\'t public yet.<br><a class="btn btn-sm" href="index.html#quests" style="margin-top:14px">See all campaigns</a></div></div>'; return; }
+  if (!Q) { const m = document.createElement("meta"); m.name = "robots"; m.content = "noindex"; document.head.appendChild(m); $("#quest").innerHTML = '<div class="wrap" style="padding:80px 0"><div class="empty">This campaign doesn\'t exist or isn\'t public yet.<br><a class="btn btn-sm" href="index.html#quests" style="margin-top:14px">See all campaigns</a></div></div>'; return; }
   document.title = `${Q.title} · ${Q.brand?.name || "Grove"} campaign`;
   JOINED = USER ? (await myJoins()).some((j) => j.quest_id === Q.id) : false;
   if (USER) PROFILE = await myProfile().catch(() => null);
@@ -31,7 +37,7 @@ function render() {
   const st = questStatus(Q), d = D(), brand = Q.brand?.name || "the product";
   const sum = rewardsSummary(Q.rewards);
   const cta = !USER ? `<button class="btn" type="button" data-signin data-next="${esc(location.pathname + location.search)}">Sign in to join</button>`
-    : JOINED ? (HT() && TAG() ? `<button class="btn" type="button" data-copy-tag>Copy ${esc(TAG())}</button>` : `<a class="btn" href="#submit" data-tab-link="submit">${st === "live" ? "Submit a video" : "You joined"}</a>`)
+    : JOINED ? (SUB() ? `<a class="btn" href="#submit" data-tab-link="submit">${st === "live" ? "Submit your post" : "Your videos"}</a>` : HT() && TAG() ? `<button class="btn" type="button" data-copy-tag>Copy ${esc(TAG())}</button>` : `<a class="btn" href="#submit" data-tab-link="submit">${st === "live" ? "Submit a video" : "You joined"}</a>`)
     : st === "ended" ? "" : `<button class="btn" type="button" id="join-btn">Join this campaign</button>`;
   const ctaNote = !USER ? "Free. No follower minimum." : JOINED ? "You're in this campaign." : st === "ended" ? "This campaign has ended." : st === "soon" ? "Join now, submit when it opens." : "Free. No follower minimum.";
   const prod = safeUrl(d.cta_url) ? `<a class="btn btn-ghost" href="${esc(d.cta_url)}" target="_blank" rel="noopener">${esc(d.cta_label || "Try " + brand)}</a>` : "";
@@ -49,18 +55,18 @@ function render() {
         <div class="q-actions">${cta}${prod}</div>
         <p class="q-note">${esc(ctaNote)}</p>
         ${chat.length ? `<dl class="q-strip">
-          ${sum.cash ? `<div><dt>Cash rewards</dt><dd>${money(sum.cash)}</dd></div>` : ""}
-          ${(Q.rewards || []).find((r) => r.type === "bounty") ? `<div><dt>Per approved video</dt><dd>${money((Q.rewards || []).find((r) => r.type === "bounty").amount)}</dd></div>` : ""}
+          ${sum.cash ? `<div><dt>${POOL() ? "Cash prizes" : "Cash rewards"}</dt><dd>${POOL() ? "Up to " : ""}${money(sum.cash)}</dd></div>` : ""}
+          ${!POOL() && (Q.rewards || []).find((r) => r.type === "bounty") ? `<div><dt>Per approved video</dt><dd>${money((Q.rewards || []).find((r) => r.type === "bounty").amount)}</dd></div>` : ""}
           ${(Q.rewards || []).find((r) => r.type === "commission") ? `<div><dt>Commission</dt><dd>${Number((Q.rewards || []).find((r) => r.type === "commission").amount)}%</dd></div>` : ""}
           ${sum.items.length ? `<div><dt>Prizes</dt><dd>${esc(sum.items.join(", "))}</dd></div>` : ""}
           <div><dt>Dates</dt><dd>${esc(fmtDate(Q.start_at))} to ${esc(fmtDate(Q.end_at, { year: "numeric" }))}</dd></div>
         </dl>` : ""}
       </div>
       ${chat.length ? phoneHTML(chat) : `<aside class="q-facts-card">
-        ${coverFor(Q) ? `<img class="q-cover" src="${esc(coverFor(Q))}" alt="">` : ""}
+        ${coverFor(Q) ? `<img class="q-cover" src="${esc(coverFor(Q))}" alt="${esc((Q.brand?.name || "") + " campaign")}">` : ""}
         <dl>
-          ${sum.cash ? `<div><dt>Cash rewards</dt><dd>${money(sum.cash)}</dd></div>` : ""}
-          ${(Q.rewards || []).find((r) => r.type === "bounty") ? `<div><dt>Per approved video</dt><dd>${money((Q.rewards || []).find((r) => r.type === "bounty").amount)}</dd></div>` : ""}
+          ${sum.cash ? `<div><dt>${POOL() ? "Cash prizes" : "Cash rewards"}</dt><dd>${POOL() ? "Up to " : ""}${money(sum.cash)}</dd></div>` : ""}
+          ${!POOL() && (Q.rewards || []).find((r) => r.type === "bounty") ? `<div><dt>Per approved video</dt><dd>${money((Q.rewards || []).find((r) => r.type === "bounty").amount)}</dd></div>` : ""}
           ${(Q.rewards || []).find((r) => r.type === "commission") ? `<div><dt>Commission</dt><dd>${Number((Q.rewards || []).find((r) => r.type === "commission").amount)}%</dd></div>` : ""}
           ${sum.items.length ? `<div><dt>Prizes</dt><dd>${esc(sum.items.join(", "))}</dd></div>` : ""}
           <div><dt>Dates</dt><dd>${esc(fmtDate(Q.start_at))} to ${esc(fmtDate(Q.end_at, { year: "numeric" }))}</dd></div>
@@ -90,6 +96,7 @@ function render() {
   ["#join-btn", "#join-btn-2"].forEach((id) => { const b = $(id); if (b) b.addEventListener("click", onJoin); });
   $$("[data-join], [data-profile]").forEach((b) => b.addEventListener("click", onJoin));
   const f = $("#submit-form"); if (f) f.addEventListener("submit", onSubmit);
+  const lf = $("#link-form"); if (lf) lf.addEventListener("submit", onSubmitLink);
   $$("[data-copy-tag]").forEach((b) => (b.onclick = async () => { try { await navigator.clipboard.writeText(TAG()); } catch (e) { const t = document.createElement("textarea"); t.value = TAG(); document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); } toast(TAG() + " copied"); }));
   $$(".q-tab").forEach((b) => (b.onclick = () => showTab(b.dataset.tab, true)));
   $$("[data-tab-link]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); showTab(a.dataset.tabLink, true); }));
@@ -153,9 +160,9 @@ function samplesHTML() {
   return `<section class="samples"><div class="wrap"><h2>Need ideas? Watch these</h2></div>
     <div class="marquee" aria-label="Sample creator videos"><ul class="marquee-track" style="--dur:${Math.max(30, items.length * 6)}s">${items.map((x) => `<li class="sample ${safeMedia(x.clip) ? "has-clip" : ""}"><a ${safeUrl(x.u) ? `href="${esc(x.u)}" target="_blank" rel="noopener"` : ""} aria-label="${esc(x.t)}">
       ${safeMedia(x.clip) ? `<video data-src="${esc(x.clip)}" muted loop playsinline preload="none" aria-hidden="true"></video>` : '<span class="play" aria-hidden="true"></span>'}
-      <span class="cap"><b>${esc(x.t)}</b>${safeUrl(x.u) ? `<small>Watch on ${esc(host(x.u))}</small>` : ""}</span></a></li>`).join("")}${items.map((x) => `<li aria-hidden="true" class="sample ${safeMedia(x.clip) ? "has-clip" : ""}"><a ${safeUrl(x.u) ? `href="${esc(x.u)}" target="_blank" rel="noopener"` : ""} aria-label="${esc(x.t)}">
+      <span class="cap"><b>${esc(x.t)}</b>${safeUrl(x.u) ? `<small>${new URL(x.u).pathname.split("/").filter(Boolean).length > 1 ? "Watch on " + esc(host(x.u)) : "More on " + esc(host(x.u))}</small>` : ""}</span></a></li>`).join("")}${items.map((x) => `<li aria-hidden="true" class="sample ${safeMedia(x.clip) ? "has-clip" : ""}"><a ${safeUrl(x.u) ? `href="${esc(x.u)}" target="_blank" rel="noopener"` : ""} aria-label="${esc(x.t)}">
       ${safeMedia(x.clip) ? `<video data-src="${esc(x.clip)}" muted loop playsinline preload="none" aria-hidden="true"></video>` : '<span class="play" aria-hidden="true"></span>'}
-      <span class="cap"><b>${esc(x.t)}</b>${safeUrl(x.u) ? `<small>Watch on ${esc(host(x.u))}</small>` : ""}</span></a></li>`).join("")}</ul></div></section>`;
+      <span class="cap"><b>${esc(x.t)}</b>${safeUrl(x.u) ? `<small>${new URL(x.u).pathname.split("/").filter(Boolean).length > 1 ? "Watch on " + esc(host(x.u)) : "More on " + esc(host(x.u))}</small>` : ""}</span></a></li>`).join("")}</ul></div></section>`;
 }
 function playSamples() {
   const vids = $$(".sample video"); if (!vids.length) return;
@@ -165,7 +172,22 @@ function playSamples() {
   vids.forEach((v) => io.observe(v));
 }
 const PERK_ICONS = [`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-2-4-6-3-5 0M12 7c2-4 6-3 5 0"/></svg>`,`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M14.5 9.5c-.5-1-1.5-1.5-2.5-1.5-1.7 0-2.8 1-2.8 2.1 0 2.6 5.6 1.4 5.6 4 0 1.1-1.2 2-2.8 2-1.2 0-2.2-.6-2.6-1.6M12 6.5V8M12 16v1.5"/></svg>`,`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15c-1 1-1.5 3.5-1.5 5.5 2 0 4.5-.5 5.5-1.5M9 15l-3-3c2-6 7-9 14-9 0 7-3 12-9 14zM15 9h.01"/></svg>`,`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5"/></svg>`,`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>`,`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></svg>`];
+function poolHTML() {
+  const rs = Q.rewards || [], d = D(), sum = rewardsSummary(rs), perks = list(d.perks);
+  const ranked = rs.filter((r) => r.type === "fixed_prize" || (r.type === "physical" && r.rank_from));
+  const bounty = rs.find((r) => r.type === "bounty"), comm = rs.find((r) => r.type === "commission");
+  const perCap = bounty && PER() ? PER() * (Number(bounty.amount) || 0) : 0;
+  const cards = [
+    ranked.length ? `<article class="reward pool-card"><span class="reward-type">Leaderboard prizes</span><span class="reward-value">Top ${ranked.length}</span><p>The creators with the most engagement on their approved videos win the biggest prizes from the pool.</p><p class="approved-note"><a href="#leaderboard" data-tab-link="leaderboard">See the leaderboard</a></p></article>` : "",
+    bounty ? `<article class="reward pool-card"><span class="reward-type">Paid for approved videos</span><span class="reward-value">${perCap ? "Up to " + money(perCap) : "Cash"}</span><p>Get paid for your approved videos${bounty.quantity ? ", while paid spots last" : ""}. Your videos also count toward the leaderboard prizes.</p><p class="approved-note"><b>Approved</b> means your video strictly follows every rule on the <a href="#rules" data-tab-link="rules">Rules tab</a>.</p>${bounty.quantity ? `<div class="spots"><div class="spots-bar"><span id="spots-fill" style="width:0%"></span></div><span class="small" id="spots-text">${num(bounty.quantity)} paid spots</span></div>` : ""}</article>` : "",
+    comm ? `<article class="reward pool-card"><span class="reward-type">Referral commission</span><span class="reward-value">${esc(rewardHeadline(comm))}</span><p>${esc(comm.description || "On eligible payments from people who sign up through your referral link.")}</p></article>` : "",
+  ].join("");
+  return `<div class="pool-hero"><span class="pool-label">Prize pool</span><span class="pool-amt">${money(sum.cash)}</span><p>Cash prizes for creators. Post more approved videos for more chances to win.</p></div>
+    <div class="pool-grid">${cards}</div>
+    ${perks.length ? `<div class="perks-box"><h3>Every creator also gets</h3><ul class="perk-tiles">${perks.map((p, i) => `<li><span class="pk-ic" aria-hidden="true">${PERK_ICONS[i % 6]}</span>${esc(p)}</li>`).join("")}</ul></div>` : ""}`;
+}
 function prizesHTML() {
+  if (POOL() && rewardsSummary(Q.rewards || []).cash) return poolHTML();
   const rs = Q.rewards || [], d = D(), sum = rewardsSummary(rs);
   const ranked = rs.filter((r) => r.type === "fixed_prize" || (r.type === "physical" && r.rank_from)).sort((a, b) => (a.rank_from || 1) - (b.rank_from || 1));
   const rest = rs.filter((r) => !ranked.includes(r));
@@ -241,7 +263,7 @@ function briefHTML() {
       <aside class="tagbox">
         ${Q.hashtags?.length ? `<div><h3>Use these hashtags</h3><div class="tags">${Q.hashtags.map((h) => `<span class="tag">${esc(h)}</span>`).join("")}</div></div>` : ""}
         <div><h3>Post on</h3><div class="tags">${(Q.platforms || []).map((p) => `<span class="tag">${esc((PLATFORMS.find(([k]) => k === p) || [p, p])[1])}</span>`).join("")}</div></div>
-        <div><h3>Video limit</h3><p class="muted small">${Q.max_videos_per_creator >= 100 || HT() ? `No limit. Post as many as you like: every approved video counts toward the top prizes${PER() ? `, and up to ${num(PER())} of them are also paid ${money((Q.rewards || []).find((r) => r.type === "bounty")?.amount || 0)} each` : ""}.` : `Up to ${num(Q.max_videos_per_creator)} videos per creator.`}</p></div>
+        <div><h3>Video limit</h3><p class="muted small">${Q.max_videos_per_creator >= 100 || HT() ? `No limit. Post as many as you like: every approved video counts toward the top prizes${POOL() ? "" : PER() ? `, and up to ${num(PER())} of them are also paid ${money((Q.rewards || []).find((r) => r.type === "bounty")?.amount || 0)} each` : ""}.` : `Up to ${num(Q.max_videos_per_creator)} videos per creator.`}</p></div>
         ${safeUrl(Q.brand?.url) ? `<div><h3>About ${esc(Q.brand.name)}</h3><p class="muted small">${esc(Q.brand.tagline || "")} <a href="${esc(Q.brand.url)}" target="_blank" rel="noopener">Visit site</a></p></div>` : ""}
       </aside>
     </div>`;
@@ -270,10 +292,11 @@ function faqHTML() {
   const qa = [
     ["Who can join? Do I need a lot of followers?", "Anyone who makes content can join. There's no follower requirement, and it's free."],
     ["How are the top creators picked?", Q.rank_by === "signups" ? "We count sign-ups through each creator's link. The creators with the most sign-ups win the ranked prizes." : "We add up the views, likes, comments, shares, and saves across all your approved videos posted during the campaign. The highest totals win the ranked prizes."],
-    ...(t.has("bounty") ? [["How does pay per video work?", `Every approved video earns ${money(rs.find((r) => r.type === "bounty").amount)}${rs.find((r) => r.type === "bounty").quantity ? `, first come first served, until ${num(rs.find((r) => r.type === "bounty").quantity)} videos are paid across the campaign` : ""}${PER() ? `. Each creator can be paid for up to ${num(PER())} videos` : ""}${rs.find((r) => r.type === "bounty").quantity || PER() ? ". After that, approved videos still count toward the top prizes" : ""}. Low-effort or off-brief videos aren't approved.`]] : []),
+    ...(t.has("bounty") && POOL() ? [["How does pay per video work?", `Approved videos get paid while paid spots last${PER() ? `, up to ${money(PER() * (Number(rs.find((r) => r.type === "bounty").amount) || 0))} per creator` : ""}. Every approved video also counts toward the leaderboard prizes.`]] : []),
+    ...(t.has("bounty") && !POOL() ? [["How does pay per video work?", `Every approved video earns ${money(rs.find((r) => r.type === "bounty").amount)}${rs.find((r) => r.type === "bounty").quantity ? `, first come first served, until ${num(rs.find((r) => r.type === "bounty").quantity)} videos are paid across the campaign` : ""}${PER() ? `. Each creator can be paid for up to ${num(PER())} videos` : ""}${rs.find((r) => r.type === "bounty").quantity || PER() ? ". After that, approved videos still count toward the top prizes" : ""}. Low-effort or off-brief videos aren't approved.`]] : []),
     ...(t.has("commission") ? [["How does the commission work?", `You earn ${Number(rs.find((r) => r.type === "commission").amount)}% on eligible payments from people who join through your creator link.`]] : []),
     ...(t.has("picked") ? [["How do the bonus prizes work?", rs.filter((r) => r.type === "picked").map((r) => `${r.title || "Bonus prize"}: ${r.description || "picked by the team"}`).join(" ")]] : []),
-    ...(HT() ? [["Do I need to submit my videos?", `No. Post with ${TAG() || "the campaign hashtag"} from an account in your Grove profile and we'll find it. Finding and checking new videos takes up to 24 hours, so yours will show up under How to join and on the leaderboard within a day of posting.`]] : []),
+    ...(SUB() ? [["How do I submit my video?", "Post it, then open How to join and paste the post link. One link per post. We review links within 24 hours, and approved videos show up on the leaderboard."]] : HT() ? [["Do I need to submit my videos?", `No. Post with ${TAG() || "the campaign hashtag"} from an account in your Grove profile and we'll find it. Finding and checking new videos takes up to 24 hours, so yours will show up under How to join and on the leaderboard within a day of posting.`]] : []),
     ["If I post the same video on several platforms, does it count more than once?", "No, it counts as one entry. Views and engagement from every platform are added together, so cross-posting still helps your total."],
     ["How do you check my numbers?", "We review your public posts on every platform you submitted. Keep your videos public until winners are announced. The team may message you to confirm your numbers."],
     ["When and how do I get my reward?", "After the campaign ends, the team checks the final numbers and contacts winners by email to arrange the reward."],
@@ -299,7 +322,7 @@ async function loadBoard() {
     const board = await leaderboard(Q.id);
     const counts = new Map(board.map((b) => [b.user_id || b.creator, b.videos]));
     const pays = payouts(Q.rewards, board, counts, PER());
-    const showEarn = [...pays.values()].some((p) => p.cash || p.items.length);
+    const showEarn = !POOL() && [...pays.values()].some((p) => p.cash || p.items.length);
     const bySignups = Q.rank_by === "signups", showSignups = bySignups || (Q.rewards || []).some((r) => r.type === "signup_bounty" || r.type === "commission") || board.some((b) => b.signups > 0);
     const top = board.slice(0, 20);
     $("#lb").innerHTML = top.length ? top.map((b) => {
@@ -350,30 +373,56 @@ function submitHTML(st) {
     <div style="margin-top:28px"><h3>Your videos for this campaign</h3><div class="mine" id="mine-list" style="margin-top:12px"></div></div>
   </section>`;
 }
+function submitLinkHTML(st) {
+  if (!JOINED) return "";
+  if (st !== "live") return `<p class="muted" style="margin-top:20px">${st === "soon" ? `Links open ${esc(fmtDate(Q.start_at))}.` : "This campaign has ended, so it's no longer taking videos."}</p>`;
+  return `<h3 class="steps-h" id="submit">Submit your post</h3>
+    <form class="form-card submit-link" id="link-form" novalidate>
+      <div class="field"><label for="f-link">Post link</label><input id="f-link" inputmode="url" autocomplete="off" required placeholder="Paste your TikTok, Instagram, Facebook, Threads, YouTube or X link"></div>
+      <p class="hint faint small" style="margin:-4px 0 12px">One link per post. Posted the same video on several apps? Submit each link. Each one is reviewed, usually within 24 hours.</p>
+      <button class="btn" type="submit">Submit link</button>
+      <p class="msg" id="link-msg" role="status"></p>
+    </form>`;
+}
+async function onSubmitLink(e) {
+  e.preventDefault();
+  const inp = $("#f-link"), msg = $("#link-msg"), btn = $("#link-form button[type=submit]");
+  let v = inp.value.trim(); if (v && !/^https?:\/\//i.test(v)) v = "https://" + v;
+  const plat = platformOf(v);
+  inp.classList.remove("invalid");
+  if (!plat) { inp.classList.add("invalid"); msg.className = "msg err"; msg.textContent = "Paste the link to your post on TikTok, Instagram, Facebook, Threads, YouTube or X."; inp.focus(); return; }
+  if ((Q.platforms || []).length && !Q.platforms.includes(plat)) { inp.classList.add("invalid"); msg.className = "msg err"; msg.textContent = "This campaign doesn't take posts from that app."; return; }
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: TIMEZONE });
+  const name = (PLATFORMS.find(([k]) => k === plat) || [plat, plat])[1];
+  btn.disabled = true; msg.className = "msg"; msg.textContent = "Submitting…";
+  try { await submitVideo(Q.id, { title: name + " post", posted_on: today, ad_permission: false, [plat]: v }); inp.value = ""; msg.className = "msg ok"; msg.textContent = "Submitted. We'll review it, usually within 24 hours."; loadMine(); }
+  catch (err) { msg.className = "msg err"; msg.textContent = err.message.replace(/^.*?:\s*(?=[A-Z])/, ""); }
+  btn.disabled = false;
+}
 function postHTML(st) {
   const tag = TAG(), brand = Q.brand?.name || "the brand", P = PROFILE || {};
   const accts = SOCIALS.filter(([k]) => String(P[k] || "").trim()).map(([k, l]) => `<li><b>${esc(l)}</b> ${esc(P[k])}</li>`).join("");
   const acct = Q.details?.tag_account || "@" + String(brand).toLowerCase().replace(/\s+/g, "") + ".ai";
   const done = (ok) => (ok ? ' class="done"' : "");
-  return `<p class="intro">No forms to fill in. Post your video with this hashtag from an account in your Grove profile, and we'll find it.</p>
+  return `<p class="intro">${SUB() ? "Post your video, then paste its link here. That's it." : "No forms to fill in. Post your video with this hashtag from an account in your Grove profile, and we'll find it."}</p>
     <h3 class="steps-h">How to start</h3>
     <ol class="post-steps start-steps">
       <li${done(USER)}>${USER ? "<b>Sign in or create an account.</b>" : `<button class="step-link" type="button" data-signin data-next="${esc(location.pathname + location.search)}">Sign in or create an account</button>`}</li>
       <li${done(profileComplete(PROFILE))}>${USER && !profileComplete(PROFILE) ? '<button class="step-link" type="button" data-profile>Set up your profile</button>' : "<b>Set up your profile:</b>"} add a display name and at least one social account.</li>
       <li${done(JOINED)}>${USER && profileComplete(PROFILE) && !JOINED && questStatus(Q) !== "ended" ? '<button class="step-link" type="button" data-join>Join this campaign</button>' : "<b>Join this campaign.</b>"}</li>
-      <li><b>Post your video</b> following the guideline below.</li>
+      <li><b>Post your video</b> following the guideline below${SUB() ? ", then submit its link" : ""}.</li>
     </ol>
     <h3 class="steps-h">Posting guideline</h3>
     <div class="tag-card"><span class="tag-big">${esc(tag || "#hashtag")}</span><button class="btn" type="button" data-copy-tag>Copy hashtag</button></div>
     <ol class="post-steps">
-      <li>Make sure to <b>put ${esc(tag)} in your caption, and tag ${esc(acct)}</b>. We track posts by this hashtag.</li>
+      <li>Make sure to <b>put ${esc(tag)} in your caption, and tag ${esc(acct)}</b>.${SUB() ? "" : " We track posts by this hashtag."}</li>
       <li>Make sure to <b>post from an account in your profile</b> so we can match the video to you.</li>
-      <li>Make sure to <b>keep the post public</b>. We check for new videos every day.</li>
+      <li>Make sure to <b>keep the post public</b>${SUB() ? " until winners are announced." : ". We check for new videos every day."}</li>
     </ol>
-    <div class="cheer wait-note"><strong>Posted already? Give it up to 24 hours.</strong> We collect and check new videos once a day, so yours can take up to 24 hours to appear here and on the leaderboard. No need to message us. It will show up once we have checked it.</div>
+    ${SUB() ? submitLinkHTML(st) : `<div class="cheer wait-note"><strong>Posted already? Give it up to 24 hours.</strong> We collect and check new videos once a day, so yours can take up to 24 hours to appear here and on the leaderboard. No need to message us. It will show up once we have checked it.</div>`}
     ${JOINED ? `<div class="accts"><h3>Your accounts</h3>${accts ? `<ul>${accts}</ul>` : '<p class="muted small">No accounts yet.</p>'}<a class="btn btn-ghost btn-sm" href="me.html#profile">Edit profile</a></div>`
       : `<div class="empty" style="margin-top:20px">${st === "ended" ? "This campaign has ended." : "Join the campaign first, so your videos count here."}${!USER ? `<br><button class="btn btn-sm" type="button" data-signin data-next="${esc(location.pathname + location.search)}" style="margin-top:14px">Sign in to join</button>` : st !== "ended" ? '<br><button class="btn btn-sm" type="button" id="join-btn-2" style="margin-top:14px">Join this campaign</button>' : ""}</div>`}
-    ${JOINED ? `<section class="q-sec found"><h3>Videos we've found for you</h3><div class="mine" id="mine-list" style="margin-top:12px"></div></section>` : ""}`;
+    ${JOINED ? `<section class="q-sec found"><h3>${SUB() ? "Your submitted videos" : "Videos we've found for you"}</h3><div class="mine" id="mine-list" style="margin-top:12px"></div></section>` : ""}`;
 }
 function linkHTML() {
   return `<section class="q-sec" id="mylink"><h2>Your creator link</h2>
@@ -450,8 +499,9 @@ async function loadMine() {
   const subs = (await mySubmissions()).filter((s) => s.quest_id === Q.id);
   box.innerHTML = subs.length ? `<div class="mine-q">${subs.map((s) => {
     const eng = (s.engagement || []).reduce((a, e) => a + ["views", "likes", "comments", "shares", "saves"].reduce((x, k) => x + (Number(e[k]) || 0), 0), 0);
-    return `<div class="mine-sub"><span><b>${esc(s.title)}</b><br><span class="faint small">Sent ${esc(fmtDate(s.created_at))}${s.admin_note && s.status === "rejected" ? " · " + esc(s.admin_note) : ""}</span></span>
+    const lk = PLATFORMS.map(([k]) => s[k]).find((u) => safeUrl(u));
+    return `<div class="mine-sub"><span><b>${lk ? `<a href="${esc(lk)}" target="_blank" rel="noopener">${esc(s.title)}</a>` : esc(s.title)}</b><br><span class="faint small">Sent ${esc(fmtDate(s.created_at))}${s.admin_note && s.status === "rejected" ? " · " + esc(s.admin_note) : ""}</span></span>
       <span class="small">${eng ? num(eng) + " engagement" : ""}</span><span class="pill ${esc(s.status)}">${{ pending: "In review", approved: "Approved", featured: "Featured", rejected: "Not approved" }[s.status]}</span></div>`;
-  }).join("")}</div>` : `<p class="muted small">${HT() ? "No videos found yet. If you posted with " + esc(TAG()) + ", give it up to 24 hours to show up here." : "No videos yet."}</p>`;
+  }).join("")}</div>` : `<p class="muted small">${SUB() ? "No links submitted yet." : HT() ? "No videos found yet. If you posted with " + esc(TAG()) + ", give it up to 24 hours to show up here." : "No videos yet."}</p>`;
 }
 main();

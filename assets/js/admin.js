@@ -311,6 +311,26 @@ async function overview() {
 }
 
 /* ---------------- Review ---------------- */
+/* Which account posted it, when the link shows it (TikTok, Threads, YouTube, X; Instagram/Facebook links often don't) */
+function linkHandle(k, url) {
+  try {
+    const u = new URL(url), seg = u.pathname.split("/").filter(Boolean);
+    if (k === "tiktok" || k === "threads" || k === "youtube") { const h = seg.find((x) => x.startsWith("@")); return h ? normHandle(h) : null; }
+    if (k === "x") return seg[1] === "status" ? normHandle(seg[0]) : null;
+    if (k === "instagram") return seg.length >= 3 && ["reel", "p", "tv"].includes(seg[1]) ? normHandle(seg[0]) : null;
+    return null;
+  } catch (e) { return null; }
+}
+function ownerCheck(s) {
+  const out = [];
+  PLATFORMS.forEach(([k, l]) => {
+    if (!s[k]) return;
+    const h = linkHandle(k, s[k]); if (!h) return;
+    const mine = normHandle(s.profile?.[k] || "");
+    out.push(mine && mine === h ? { ok: true, t: `${l}: posted by @${h}, matches profile` } : { ok: false, t: `${l}: posted by @${h}, profile has ${mine ? "@" + mine : "no " + l}` });
+  });
+  return out;
+}
 function flags(s) {
   const q = S.quests.find((x) => x.id === s.quest_id), out = [];
   if (q && s.posted_on) {
@@ -342,8 +362,8 @@ function review() {
     <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Sent</th><th>Creator</th><th>Video</th><th>Campaign</th><th>Decision</th><th>Note to creator</th></tr></thead><tbody>
     ${rows.map((s) => `<tr data-id="${esc(s.id)}">
       <td class="small faint">${esc(fmtWhen(s.created_at))}</td>
-      <td><b>${esc(s.profile?.display_name || "Creator")}</b><div class="faint small">${esc(s.profile?.email || "")}</div>${s.profile?.tiktok ? `<div class="faint small">TikTok ${esc(s.profile.tiktok)}</div>` : ""}</td>
-      <td><b>${esc(s.title)}</b><div class="faint small">Posted ${esc(s.posted_on)}</div><div class="links">${linksHTML(s)}</div>${s.ad_permission ? '<span class="pill approved" style="margin:6px 6px 0 0">OK to run as ad</span>' : ""}${flags(s).map((x) => `<span class="flag">${esc(x)}</span>`).join("")}</td>
+      <td><b>${esc(s.profile?.display_name || "Creator")}</b><div class="faint small">${esc(s.profile?.email || "")}</div>${SOCIALS.filter(([k]) => s.profile?.[k]).map(([k, l]) => `<div class="faint small">${esc(l)} ${esc(s.profile[k])}</div>`).join("")}</td>
+      <td><b>${esc(s.title)}</b><div class="faint small">Posted ${esc(s.posted_on)}</div><div class="links">${linksHTML(s)}</div>${s.ad_permission ? '<span class="pill approved" style="margin:6px 6px 0 0">OK to run as ad</span>' : ""}${ownerCheck(s).map((x) => `<span class="${x.ok ? "pill approved" : "flag"}" style="margin:6px 6px 0 0">${esc(x.t)}</span>`).join("")}${ownerCheck(s).length ? "" : '<div class="faint small" style="margin-top:6px">Open the link to check it\'s from their account.</div>'}${flags(s).map((x) => `<span class="flag">${esc(x)}</span>`).join("")}</td>
       <td class="small">${esc(questName(s.quest_id))}</td>
       <td><div class="seg-a">${[["approved", "Approve"], ["featured", "Feature"], ["rejected", "Reject"], ["pending", "Undo"]].map(([v, l]) => `<button type="button" data-s="${v}" aria-pressed="${s.status === v}">${l}</button>`).join("")}</div><span class="saved"></span></td>
       <td><input class="note" value="${esc(s.admin_note || "")}" placeholder="Shown if rejected"></td></tr>`).join("") || `<tr><td colspan="6" class="faint" style="padding:24px">${f.status === "pending" ? "All caught up. Nothing waiting for review." : "No videos match."}</td></tr>`}
@@ -450,7 +470,8 @@ function editorHTML(q) {
 
     <h3 style="margin:26px 0 6px">How creators take part</h3>
     <div class="row2">
-      <div class="field"><label for="d-mode">Entries</label><select id="d-mode" data-d="mode"><option value="">Creators submit their video links</option><option value="hashtag" ${d.mode === "hashtag" ? "selected" : ""}>Hashtag only: we import the posts</option></select><span class="hint">Hashtag only removes the submit form. Creators post with the first hashtag above, and you add their posts in Import posts.</span></div>
+      <div class="field"><label for="d-mode">Entries</label><select id="d-mode" data-d="mode"><option value="link" ${d.mode === "link" ? "selected" : ""}>Paste the post link (simple)</option><option value="" ${!d.mode ? "selected" : ""}>Full form: title, date and links</option><option value="hashtag" ${d.mode === "hashtag" ? "selected" : ""}>Hashtag only: we import the posts</option></select><span class="hint">Simple: creators paste one post link in How to join. Hashtag only removes the form; you add posts in Import posts.</span></div>
+      <div class="field"><label class="check-line"><input type="checkbox" id="d-pool" ${d.hide_breakdown ? "checked" : ""}> Show rewards as one prize pool (hide each prize's amount)</label></div>
       <div class="field"><label for="d-tagacct">Account to tag (optional)</label><input id="d-tagacct" data-d="tag_account" value="${esc(d.tag_account || "")}" placeholder="@onnit.ai"></div>
     </div>
     <h3 style="margin:26px 0 6px">Campaign page details</h3><p class="hint">All optional. Anything you fill in gets its own tab on the campaign page; empty parts fall back to sensible defaults.</p>
@@ -524,6 +545,7 @@ function bindEditor() {
     data.details = {};
     $$("[data-d]", form).forEach((i) => { const k = i.dataset.d, v = i.value.trim(); if (!v) return;
       data.details[k] = k === "faq" ? v.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean) : i.tagName === "TEXTAREA" ? split(v) : v; });
+    data.details.hide_breakdown = !!$("#d-pool")?.checked;
     if (pvOn && Number($("#pv-per").value) > 0) data.details.paid_per_creator = Number($("#pv-per").value);
     const err = !data.title ? "Add a title." : !/^[a-z0-9-]{2,60}$/.test(data.slug) ? "The link name can only use lowercase letters, numbers, and dashes." : !data.start_at || !data.end_at || data.end_at <= data.start_at ? "The end must be after the start." : !data.platforms.length ? "Pick at least one platform." :
       S.quests.some((x) => x.slug === data.slug && x.id !== q.id) ? "Another campaign already uses that link name." :
