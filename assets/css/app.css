@@ -660,3 +660,10 @@ html, body { overflow-x: clip; }
 .earn-card a { color: var(--green); }
 .plat-label { display: inline-flex; align-items: center; gap: 8px; }
 .plat-ic { width: 18px; height: 18px; flex: none; }
+/* Submit form spacing */
+#submit.steps-h { margin-top: 36px; margin-bottom: 14px; }
+.submit-link { padding: 22px 24px; }
+.submit-link .field { margin-bottom: 16px; }
+.submit-link .btn { margin-top: 4px; }
+.submit-link .msg:empty { display: none; }
+.submit-link .msg { margin-top: 12px; }
