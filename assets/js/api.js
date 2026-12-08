@@ -207,7 +207,7 @@ function demoLeaderboard(questId) {
     by.get(j.user_id).signups = n;
   });
   const q = d.quests.find((x) => x.id === questId) || {};
-  const score = (r) => (q.rank_by === "signups" ? r.signups || 0 : r.engagement);
+  const score = (r) => (q.rank_by === "signups" ? r.signups || 0 : q.rank_by === "views" ? r.views || 0 : r.engagement);
   const rows = [...by.values()].sort((a, b) => score(b) - score(a));
   const total = rows.reduce((a, r) => a + r.engagement, 0);
   let rank = 0, prev = null;
@@ -561,7 +561,7 @@ export const admin = {
   async saveQuest(q, rewards) {
     const row = { slug: q.slug, brand_id: q.brand_id, title: q.title, summary: q.summary || "", brief: q.brief || "", rules: q.rules || "", cover_url: q.cover_url || null,
       hashtags: q.hashtags || [], platforms: q.platforms || [], brief_url: q.brief_url || null, start_at: q.start_at, end_at: q.end_at, published: !!q.published,
-      max_videos_per_creator: Number(q.max_videos_per_creator) || 10, destination_url: q.destination_url || null, rank_by: q.rank_by === "signups" ? "signups" : "engagement", details: { ...(q.details || {}) } };
+      max_videos_per_creator: Number(q.max_videos_per_creator) || 10, destination_url: q.destination_url || null, rank_by: ["signups", "views"].includes(q.rank_by) ? q.rank_by : "engagement", details: { ...(q.details || {}) } };
     // invite links are kept out of the public campaign row
     const chat = { telegram_url: row.details.telegram_url || null, whatsapp_url: row.details.whatsapp_url || null };
     delete row.details.telegram_url; delete row.details.whatsapp_url;

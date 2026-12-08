@@ -451,7 +451,7 @@ function editorHTML(q) {
     </div>
     <div class="row2">
       <div class="field"><label for="q-dest">Where creator links go</label><input id="q-dest" name="destination_url" type="url" value="${esc(q.destination_url || "")}" placeholder="Sign-up page, e.g. https://onnit.ai/signup"><span class="hint">Leave empty to use the brand's website. Each creator gets their own link that counts opens and sign-ups.</span></div>
-      <div class="field"><label for="q-rank">Leaderboard ranks by</label><select id="q-rank" name="rank_by"><option value="engagement" ${q.rank_by !== "signups" ? "selected" : ""}>Engagement</option><option value="signups" ${q.rank_by === "signups" ? "selected" : ""}>Sign-ups through creator links</option></select><span class="hint">Ranked prizes go to the top of whichever you pick.</span></div>
+      <div class="field"><label for="q-rank">Leaderboard ranks by</label><select id="q-rank" name="rank_by"><option value="engagement" ${!["signups", "views"].includes(q.rank_by) ? "selected" : ""}>Engagement</option><option value="views" ${q.rank_by === "views" ? "selected" : ""}>Total views</option><option value="signups" ${q.rank_by === "signups" ? "selected" : ""}>Sign-ups through creator links</option></select><span class="hint">Ranked prizes go to the top of whichever you pick.</span></div>
     </div>
     <div class="field"><label for="q-cover">Cover image link (optional)</label><input id="q-cover" name="cover_url" type="url" value="${esc(q.cover_url || "")}" placeholder="Square image works best"><span class="hint">Leave empty to use the product's thumbnail.</span></div>
     <div class="field"><label>Platforms</label><div class="checks">${PLATFORMS.map(([k, l]) => `<label><input type="checkbox" name="platforms" value="${k}" ${(q.platforms || []).includes(k) ? "checked" : ""}> ${l}</label>`).join("")}</div></div>
@@ -777,7 +777,7 @@ function boardFor(questId) {
     if (!by.has(l.user_id)) by.set(l.user_id, { user_id: l.user_id, profile: S.creators.find((p) => p.id === l.user_id) || {}, videos: 0, engagement: 0, views: 0 });
     by.get(l.user_id).signups = Number(l.signups);
   });
-  const q = S.quests.find((x) => x.id === questId) || {}, score = (r) => (q.rank_by === "signups" ? r.signups || 0 : r.engagement);
+  const q = S.quests.find((x) => x.id === questId) || {}, score = (r) => (q.rank_by === "signups" ? r.signups || 0 : q.rank_by === "views" ? Number(r.views) || 0 : r.engagement);
   const all = [...by.values()].sort((a, b) => score(b) - score(a));
   return all.map((r, i) => { if (score(r) !== prev) { rank = i + 1; prev = score(r); } return { ...r, signups: r.signups || 0, rank, share: total ? r.engagement / total : 0 }; });
 }

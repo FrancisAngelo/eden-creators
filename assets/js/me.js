@@ -62,12 +62,12 @@ async function estimateEarnings(profile, subs, mine) {
     let vid = 0;
     if (bounty && myOk) {
       const amt = Number(bounty.amount) || 0, mineN = Math.min(myOk, cap);
-      const used = board.filter((b) => b.user_id !== profile.id).reduce((a, b) => a + Math.min(Number(b.videos) || 0, cap), 0);
+      const used = board.filter((b) => !(profile.handle && b.handle === profile.handle)).reduce((a, b) => a + Math.min(Number(b.videos) || 0, cap), 0);
       const left = bounty.quantity ? Math.max(0, bounty.quantity - used) : Infinity;
       vid = Math.min(mineN, left) * amt;
     }
-    const me = board.find((b) => b.user_id === profile.id);
-    const prize = me && Number(me.engagement) > 0 ? prizes.filter((r) => me.rank >= (r.rank_from || 1) && me.rank <= (r.rank_to || r.rank_from || 1)).reduce((a, r) => a + (Number(r.amount) || 0), 0) : 0;
+    const me = board.find((b) => profile.handle && b.handle === profile.handle);
+    const prize = me && (Number(me.engagement) > 0 || Number(me.views) > 0) ? prizes.filter((r) => me.rank >= (r.rank_from || 1) && me.rank <= (r.rank_to || r.rank_from || 1)).reduce((a, r) => a + (Number(r.amount) || 0), 0) : 0;
     if (vid || prize) out.rows.push({ q, vid, prize, rank: me?.rank });
     out.videos += vid; out.prizes += prize;
   }

@@ -93,7 +93,7 @@ function render() {
   <div class="q-body"><div class="wrap">
     <section class="q-panel" role="tabpanel" id="panel-prizes" aria-labelledby="tab-prizes">${prizesHTML()}</section>
     <section class="q-panel" role="tabpanel" id="panel-leaderboard" aria-labelledby="tab-leaderboard"><h2>Leaderboard</h2>
-      <p class="intro">${Q.rank_by === "signups" ? "Ranked by sign-ups through each creator's link." : "Ranked by total engagement (views, likes, comments, shares, and saves) across each creator's approved videos."}</p>
+      <p class="intro">${Q.rank_by === "views" ? `Ranked by total views across each creator's approved videos. ${tip("No buying views. We compare likes, comments, and shares with the view count, and check for bots. Videos with bought or botted views are rejected, and the creator can lose all rewards.", "Fair play")}` : Q.rank_by === "signups" ? "Ranked by sign-ups through each creator's link." : "Ranked by total engagement (views, likes, comments, shares, and saves) across each creator's approved videos."}</p>
       <div class="cheer"><strong>Not at the top? You can still earn.</strong> ${cheerLine()}</div>
       <ol class="lb" id="lb"><li class="lb-empty">Loading…</li></ol>
       <p class="faint small" id="lb-foot" style="margin-top:10px">Numbers are checked regularly and verified by the team before rewards go out.</p>
@@ -202,11 +202,11 @@ function poolHTML() {
   const bounty = rs.find((r) => r.type === "bounty"), comm = rs.find((r) => r.type === "commission");
   const perCap = bounty && PER() ? PER() * (Number(bounty.amount) || 0) : 0;
   const ord = (n) => n + ({ 1: "st", 2: "nd", 3: "rd" }[n] || "th");
-  const rankTip = ranked.slice().sort((a, b) => (a.rank_from || 1) - (b.rank_from || 1)).map((r) => `${ord(r.rank_from || 1)}${r.rank_to && r.rank_to !== r.rank_from ? "–" + ord(r.rank_to) : ""}: ${r.type === "physical" ? r.title : money(r.amount)}`).join(" · ") + ". Ranked by total engagement on your approved videos.";
+  const rankTip = ranked.slice().sort((a, b) => (a.rank_from || 1) - (b.rank_from || 1)).map((r) => `${ord(r.rank_from || 1)}${r.rank_to && r.rank_to !== r.rank_from ? "–" + ord(r.rank_to) : ""}: ${r.type === "physical" ? r.title : money(r.amount)}`).join(" · ") + ". Ranked by " + (Q.rank_by === "views" ? "total views" : "total engagement") + " on your approved videos.";
   const bountyTip = bounty ? `${money(bounty.amount)} per approved video${PER() ? `, paid for up to ${num(PER())} videos per creator (${money(PER() * (Number(bounty.amount) || 0))})` : ""}${bounty.quantity ? `, for the first ${num(bounty.quantity)} approved videos in the campaign` : ""}. There's no limit on how many you post: after that, every approved video still counts toward the leaderboard prizes. Approved means it follows every rule on the Rules tab.` : "";
   const commTip = (comm?.description ? comm.description + " " : "") + (D().referral_info || "");
   const cards = [
-    ranked.length ? `<article class="reward pool-card"><span class="reward-type">Leaderboard prizes ${tip(rankTip, "Prize breakdown")}</span><span class="reward-value">Top ${ranked.length}</span><p>Most engagement wins.</p></article>` : "",
+    ranked.length ? `<article class="reward pool-card"><span class="reward-type">Leaderboard prizes ${tip(rankTip, "Prize breakdown")}</span><span class="reward-value">Top ${ranked.length}</span><p>${Q.rank_by === "views" ? "Most views wins." : "Most engagement wins."}</p></article>` : "",
     bounty ? `<article class="reward pool-card"><span class="reward-type">Paid per approved video ${tip(bountyTip, "How per-video pay works")}</span><span class="reward-value">${perCap ? "Up to " + money(perCap) : "Cash"}</span><p>No posting limit. Keep going for the top prizes.</p>${bounty.quantity ? `<div class="spots"><div class="spots-bar"><span id="spots-fill" style="width:0%"></span></div><span class="small" id="spots-text">${num(bounty.quantity)} paid spots</span></div>` : ""}</article>` : "",
     comm ? `<article class="reward pool-card"><span class="reward-type">Referral commission ${tip(commTip.trim(), "How commission works")}</span><span class="reward-value">${esc(rewardHeadline(comm))}</span><p>On top-ups from your referrals.</p></article>` : "",
   ].join("");
@@ -309,7 +309,7 @@ const embedFor = (u) => { const y = ytId(u); if (y) return `https://www.youtube-
 function rulesHTML() {
   const d = D(), video = list(d.rules_video), posting = list(Q.rules), not = list(d.rules_not);
   const postingAll = [...posting, ...(HT() && TAG() ? [...(posting.some((x) => x.includes(TAG())) ? [] : [`Caption includes ${TAG()}`]), "Posted from an account in your profile"] : []), `Posted between ${fmtDate(Q.start_at)} and ${fmtDate(Q.end_at, { year: "numeric" })} on a public account`, "Marked as a paid partnership or with #ad", ...(HT() ? [] : ["Submitted through the Submit tab"]), "Stays public until winners are announced"];
-  const notAll = [...not, "Bought views, likes, or engagement pods", "Reposting the same video on one platform for extra entries"];
+  const notAll = [...not, "Bought or botted views, likes, or engagement pods", "Reposting the same video on one platform for extra entries"];
   const col = (t, arr, cls) => `<div><h3>${t}</h3><ul class="${cls}">${arr.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`;
   return `${HT() ? `<h2>The brief</h2>${briefHTML().replace('<div class="brief" style="margin-top:36px">', '<div class="brief" style="margin-top:12px">')}<h2 style="margin-top:44px">What makes a video qualify</h2>` : "<h2>What makes a video qualify</h2>"}<p class="intro">A video counts toward rewards only if it meets all of these. Every video is reviewed by the team.</p>
     <div class="rules-grid">${video.length ? col("The video", video, "checks") : ""}${col("Posting", postingAll, "checks")}${col("Not allowed", notAll, "crosses")}</div>
@@ -319,7 +319,7 @@ function faqHTML() {
   const d = D(), rs = Q.rewards || [], t = new Set(rs.map((r) => r.type));
   const qa = [
     ["Who can join? Do I need a lot of followers?", "Anyone who makes content can join. There's no follower requirement, and it's free."],
-    ["How are the top creators picked?", Q.rank_by === "signups" ? "We count sign-ups through each creator's link. The creators with the most sign-ups win the ranked prizes." : "We add up the views, likes, comments, shares, and saves across all your approved videos posted during the campaign. The highest totals win the ranked prizes."],
+    ["How are the top creators picked?", Q.rank_by === "views" ? "By total views across all your approved videos posted during the campaign. Views must be real: we compare likes, comments, and shares with the view count and check for bots. Bought or botted views get the video rejected and can cost you all rewards." : Q.rank_by === "signups" ? "We count sign-ups through each creator's link. The creators with the most sign-ups win the ranked prizes." : "We add up the views, likes, comments, shares, and saves across all your approved videos posted during the campaign. The highest totals win the ranked prizes."],
     ...(t.has("bounty") && POOL() ? [["How does pay per video work?", `Approved videos get paid while paid spots last${PER() ? `, up to ${money(PER() * (Number(rs.find((r) => r.type === "bounty").amount) || 0))} per creator` : ""}. You can keep posting after that: there's no limit, and every approved video counts toward the leaderboard prizes.`]] : []),
     ...(t.has("bounty") && !POOL() ? [["How does pay per video work?", `Every approved video earns ${money(rs.find((r) => r.type === "bounty").amount)}${rs.find((r) => r.type === "bounty").quantity ? `, first come first served, until ${num(rs.find((r) => r.type === "bounty").quantity)} videos are paid across the campaign` : ""}${PER() ? `. Each creator can be paid for up to ${num(PER())} videos` : ""}${rs.find((r) => r.type === "bounty").quantity || PER() ? ". After that, approved videos still count toward the top prizes" : ""}. Low-effort or off-brief videos aren't approved.`]] : []),
     ...(t.has("commission") && !list(d.faq).some((x) => /commission/i.test(x.split("\n")[0])) ? [["How does the commission work?", `You earn ${Number(rs.find((r) => r.type === "commission").amount)}% on eligible payments from people who join through your creator link.`]] : []),
@@ -352,15 +352,15 @@ async function loadBoard() {
     const counts = new Map(board.map((b) => [b.user_id || b.creator, b.videos]));
     const pays = payouts(Q.rewards, board, counts, PER());
     const showEarn = !POOL() && [...pays.values()].some((p) => p.cash || p.items.length);
-    const bySignups = Q.rank_by === "signups", showSignups = bySignups || (Q.rewards || []).some((r) => r.type === "signup_bounty" || r.type === "commission") || board.some((b) => b.signups > 0);
+    const byViews = Q.rank_by === "views", bySignups = Q.rank_by === "signups", showSignups = bySignups || (Q.rewards || []).some((r) => r.type === "signup_bounty" || r.type === "commission") || board.some((b) => b.signups > 0);
     const top = board.slice(0, 20);
     $("#lb").innerHTML = top.length ? top.map((b) => {
       const p = pays.get(b.user_id || b.creator) || { cash: 0, items: [] };
       const earn = [p.cash ? money(p.cash) : "", ...p.items].filter(Boolean).join(" + ");
       return `<li><span class="rk">${b.rank}</span>
         <span class="who">${esc(b.creator)}<small>${num(b.videos)} video${b.videos === 1 ? "" : "s"}${b.handle ? " · @" + esc(b.handle) : ""}</small></span>
-        <span class="num extra">${showSignups && !bySignups ? `${num(b.signups || 0)}<small>sign-ups</small>` : `${compact(b.views)}<small>views</small>`}</span>
-        <span class="num">${bySignups ? num(b.signups || 0) : num(b.engagement)}<small>${showEarn && earn ? `<span class="earn">est. ${esc(earn)}</span>` : bySignups ? "sign-ups" : "engagement"}</small></span></li>`;
+        <span class="num extra">${byViews ? `${compact(b.engagement)}<small>engagement</small>` : showSignups && !bySignups ? `${num(b.signups || 0)}<small>sign-ups</small>` : `${compact(b.views)}<small>views</small>`}</span>
+        <span class="num">${bySignups ? num(b.signups || 0) : byViews ? num(b.views) : num(b.engagement)}<small>${showEarn && earn ? `<span class="earn">est. ${esc(earn)}</span>` : bySignups ? "sign-ups" : byViews ? "views" : "engagement"}</small></span></li>`;
     }).join("") : `<li class="lb-empty">${questStatus(Q) === "soon" ? "The leaderboard opens when the campaign starts." : "No approved videos yet. Be the first on the board."}</li>`;
     const bq = (Q.rewards || []).find((r) => r.type === "bounty" && r.quantity);
     if (bq && $("#spots-text")) { const used = Math.min(bq.quantity, board.reduce((a, b) => a + Math.min(Number(b.videos) || 0, PER() || Infinity), 0)), left = bq.quantity - used;
@@ -408,7 +408,7 @@ function submitLinkHTML(st) {
   return `<h3 class="steps-h" id="submit">Submit your post</h3>
     <form class="form-card submit-link" id="link-form" novalidate>
       <p class="faint small" style="margin:0 0 14px">One video per form. Posted it on more than one app? Add each link ${tip("Paste the post link from each app where you posted this video. Open the post, tap Share, then Copy link. It counts as one video, and views from every link are added together. We review within 24 hours.", "How to submit")}</p>
-      ${linkPlats().map(([k, l]) => `<div class="field"><label for="f-${k}">${esc(l)} link</label><input id="f-${k}" data-plat="${k}" inputmode="url" autocomplete="off" placeholder="Paste your ${esc(l)} post link"></div>`).join("")}
+      ${linkPlats().map(([k, l]) => `<div class="field"><label for="f-${k}" class="plat-label"><img class="plat-ic" src="assets/img/social/${k}.svg" alt="" width="18" height="18">${esc(l)} link</label><input id="f-${k}" data-plat="${k}" inputmode="url" autocomplete="off" placeholder="Paste your ${esc(l)} post link"></div>`).join("")}
       <button class="btn" type="submit">Submit video</button>
       <p class="msg" id="link-msg" role="status"></p>
     </form>`;

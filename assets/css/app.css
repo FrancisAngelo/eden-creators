@@ -658,3 +658,5 @@ html, body { overflow-x: clip; }
 .earn-card .s { display: block; margin-top: 8px; color: var(--ink-2); font-size: .92rem; }
 .earn-card p { max-width: 380px; margin: 0; }
 .earn-card a { color: var(--green); }
+.plat-label { display: inline-flex; align-items: center; gap: 8px; }
+.plat-ic { width: 18px; height: 18px; flex: none; }
