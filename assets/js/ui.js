@@ -1,5 +1,5 @@
 // Shared UI helpers: header, sign-in dialog, formatting
-import { DEMO, getUser, sendMagicLink, signOut, onAuth, isAdmin, rewardsSummary, emailSignIn, emailSignUp, sendPasswordReset, updatePassword, onPasswordRecovery } from "./api.js?v=s2";
+import { noteVisit, DEMO, getUser, sendMagicLink, signOut, onAuth, isAdmin, rewardsSummary, emailSignIn, emailSignUp, sendPasswordReset, updatePassword, onPasswordRecovery } from "./api.js?v=s2";
 import { CURRENCY, TIMEZONE } from "./config.js?v=s2";
 
 export const $ = (s, r = document) => r.querySelector(s);
@@ -87,6 +87,7 @@ export function topReward(rewards) {
 /* ---------- header + sign-in ---------- */
 
 export async function mountHeader(active) {
+  noteVisit();
   const host = $("#topbar");
   const user = await getUser();
   const admin = user ? await isAdmin() : false;

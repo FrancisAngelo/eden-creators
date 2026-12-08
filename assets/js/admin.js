@@ -17,7 +17,7 @@ function oddEng(list) {
   return [...out];
 }
 const engTotal = (list) => (list || []).reduce((a, e) => a + METRICS.reduce((x, k) => x + (Number(e[k]) || 0), 0), 0);
-const TABS = [["overview", "Overview"], ["insights", "What's working"], ["review", "Review videos"], ["import", "Import posts"], ["quests", "Campaigns"], ["engagement", "Engagement"], ["signups", "Sign-ups"], ["payouts", "Payouts"], ["brands", "Brands"], ["creators", "Creators"], ["team", "Team"]];
+const TABS = [["overview", "Overview"], ["insights", "What's working"], ["review", "Review videos"], ["import", "Import posts"], ["quests", "Campaigns"], ["engagement", "Engagement"], ["traffic", "Traffic"], ["signups", "Sign-ups"], ["payouts", "Payouts"], ["brands", "Brands"], ["creators", "Creators"], ["team", "Team"]];
 let S = { tab: "overview", brands: [], quests: [], subs: [], creators: [], joins: [], links: [], editQuest: null, review: { quest: "", status: "pending", q: "", ads: false }, engQuest: "", payQuest: "", sigQuest: "", ov: { period: "week", quest: "", brand: "", metric: "engagement" }, events: null };
 const linkRow = (questId, userId) => S.links.find((l) => l.quest_id === questId && l.user_id === userId) || { clicks: 0, signups: 0, purchases: 0, ref_code: "" };
 const questSignups = (questId) => S.links.filter((l) => l.quest_id === questId).reduce((a, l) => a + Number(l.signups || 0), 0);
@@ -92,7 +92,7 @@ function show(tab) {
   S.tab = TABS.some(([k]) => k === tab) ? tab : "overview";
   $$(".a-tabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === S.tab));
   try { history.replaceState(null, "", "#" + S.tab); } catch (e) {}
-  ({ overview, insights, review, import: importTab, quests, engagement, signups, payoutsTab, brands, creators, team })[S.tab === "payouts" ? "payoutsTab" : S.tab]();
+  ({ overview, insights, review, import: importTab, quests, engagement, traffic, signups, payoutsTab, brands, creators, team })[S.tab === "payouts" ? "payoutsTab" : S.tab]();
 }
 const questName = (id) => (S.quests.find((q) => q.id === id) || {}).title || "Unknown campaign";
 const qOptions = (sel, all) => (all ? `<option value="">All campaigns</option>` : "") + S.quests.map((q) => `<option value="${esc(q.id)}" ${q.id === sel ? "selected" : ""}>${esc(q.brand?.name || "")}: ${esc(q.title)}${q.published ? "" : " (draft)"}</option>`).join("");
@@ -688,6 +688,55 @@ function engagement() {
 }
 
 /* ---------------- Sign-ups ---------------- */
+/* Traffic: people who came in through our UTM links, and how many signed up */
+async function traffic() {
+  $("#panel").innerHTML = `<section class="card"><h2>Traffic from your links</h2><p class="muted">Loading…</p></section>`;
+  let rows = [];
+  try { rows = await admin.traffic(); } catch (e) { $("#panel").innerHTML = `<section class="card"><h2>Traffic from your links</h2><p class="msg err">Couldn't load traffic. ${esc(e.message)}</p></section>`; return; }
+  const tot = rows.reduce((a, r) => ({ v: a.v + Number(r.visitors), s: a.s + Number(r.signups), j: a.j + Number(r.joined), x: a.x + Number(r.submitted) }), { v: 0, s: 0, j: 0, x: 0 });
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) + "%" : "–");
+  const camps = S.quests.filter((q) => q.published);
+  $("#panel").innerHTML = `
+  <section class="card"><h2>Traffic from your links</h2>
+    <p class="hint">People who opened a Grove link with UTM tags. Clicks are unique visitors, counted once a day per link. A sign-up counts for the first link that person used (within 30 days).</p>
+    <div class="tiles" style="margin-top:14px">
+      <div class="tile"><div class="l">Clicks</div><div class="v">${num(tot.v)}</div></div>
+      <div class="tile"><div class="l">Sign-ups</div><div class="v">${num(tot.s)}</div><div class="faint small">${pct(tot.s, tot.v)} of clicks</div></div>
+      <div class="tile"><div class="l">Joined a campaign</div><div class="v">${num(tot.j)}</div></div>
+      <div class="tile"><div class="l">Sent a video</div><div class="v">${num(tot.x)}</div></div>
+    </div>
+    ${rows.length ? `<div class="tbl-wrap" style="margin-top:16px"><table class="tbl"><thead><tr><th>Source</th><th>Medium</th><th>Campaign</th><th class="r">Clicks</th><th class="r">Sign-ups</th><th class="r">Sign-up rate</th><th class="r">Joined</th><th class="r">Sent a video</th><th>Last click</th></tr></thead>
+      <tbody>${rows.map((r) => `<tr><td><b>${esc(r.source || "(none)")}</b></td><td>${esc(r.medium || "–")}</td><td class="faint">${esc(r.campaign || "–")}</td><td class="r">${num(r.visitors)}</td><td class="r">${num(r.signups)}</td><td class="r">${pct(Number(r.signups), Number(r.visitors))}</td><td class="r">${num(r.joined)}</td><td class="r">${num(r.submitted)}</td><td class="faint small">${r.last_visit ? esc(fmtDate(r.last_visit)) : "–"}</td></tr>`).join("")}</tbody></table></div>
+      <p style="margin-top:12px"><button class="btn btn-ghost btn-sm" type="button" id="tr-csv">Download CSV</button></p>`
+      : `<p class="muted" style="margin-top:16px">No clicks yet. Share a link made below, and visits will show up here.</p>`}
+  </section>
+  <section class="card"><h2>Make a trackable link</h2>
+    <p class="hint">Use one link per place you share it, so you can compare them.</p>
+    <div class="row2" style="margin-top:10px">
+      <div class="field"><label for="tl-page">Link to</label><select id="tl-page"><option value="">Homepage</option>${camps.map((q) => `<option value="${esc(q.slug)}">${esc(q.title)}</option>`).join("")}</select></div>
+      <div class="field"><label for="tl-src">Where you'll share it (source)</label><input id="tl-src" placeholder="sher_community"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label for="tl-med">Type (medium)</label><select id="tl-med"><option>community</option><option>social_post</option><option>referral</option><option>email</option><option>dm</option><option>partner</option></select></div>
+      <div class="field"><label for="tl-camp">Campaign name</label><input id="tl-camp" placeholder="onnit_december_2026"></div>
+    </div>
+    <div class="linkbox" style="max-width:none"><input id="tl-out" readonly value="" aria-label="Your trackable link"><button class="btn btn-sm" type="button" id="tl-copy">Copy link</button></div>
+  </section>`;
+  const csvBtn = $("#tr-csv"); if (csvBtn) csvBtn.onclick = () => csv([["Source", "Medium", "Campaign", "Clicks", "Sign-ups", "Joined", "Sent a video", "Last click"], ...rows.map((r) => [r.source, r.medium, r.campaign, r.visitors, r.signups, r.joined, r.submitted, r.last_visit || ""])], "grove-traffic.csv");
+  const slug = (x) => x.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "");
+  const build = () => {
+    const page = $("#tl-page").value, src = slug($("#tl-src").value);
+    if (!$("#tl-camp").dataset.touched) $("#tl-camp").value = page ? page.replace(/-/g, "_") : "grove";
+    const u = new URL(page ? "/quest.html" : "/", location.origin);
+    if (page) u.searchParams.set("q", page);
+    if (src) { u.searchParams.set("utm_source", src); u.searchParams.set("utm_medium", $("#tl-med").value); const c = slug($("#tl-camp").value); if (c) u.searchParams.set("utm_campaign", c); }
+    $("#tl-out").value = src ? u.href : "Type where you'll share it to make the link";
+  };
+  ["#tl-page", "#tl-src", "#tl-med"].forEach((id) => { $(id).oninput = build; $(id).onchange = build; });
+  $("#tl-camp").oninput = () => { $("#tl-camp").dataset.touched = "1"; build(); };
+  build();
+  $("#tl-copy").onclick = async () => { const v = $("#tl-out").value; if (!/^https?:/.test(v)) return; try { await navigator.clipboard.writeText(v); toast("Link copied"); } catch (e) { $("#tl-out").select(); } };
+}
 async function signups() {
   if (!S.sigQuest) S.sigQuest = (S.quests.find((q) => q.published && questStatus(q) === "live") || S.quests[0] || {}).id || "";
   const q = S.quests.find((x) => x.id === S.sigQuest);

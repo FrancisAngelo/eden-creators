@@ -327,7 +327,8 @@ export async function sendMagicLink(email, redirectPath) {
   if (DEMO) { db().session = { id: "demo-user", email: "you@example.com" }; save(); return { demo: true }; }
   const c = await client();
   const redirect = new URL(redirectPath || location.pathname + location.search, location.origin).href;
-  must(await c.auth.signInWithOtp({ email, options: { emailRedirectTo: redirect } }));
+  const src = firstSource();
+  must(await c.auth.signInWithOtp({ email, options: { emailRedirectTo: redirect, ...(src ? { data: { utm_source: src.source, utm_medium: src.medium, utm_campaign: src.campaign } } : {}) } }));
   return { demo: false };
 }
 // Creator email + password
@@ -339,11 +340,26 @@ export async function emailSignIn(email, password) {
   if (error) throw new Error(authMsg(error.message));
   return {};
 }
+/* Where a visitor came from: the first UTM link they used (kept 30 days in their browser) */
+export function visitorId() {
+  try { let v = localStorage.getItem("ec_v"); if (!v) { v = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem("ec_v", v); } return v; } catch (e) { return ""; }
+}
+export function firstSource() {
+  try { const s = JSON.parse(localStorage.getItem("grove_src") || "null"); return s && Date.now() - s.at < 30 * 86400000 ? s : null; } catch (e) { return null; }
+}
+export async function noteVisit() {
+  const q = new URLSearchParams(location.search), src = (q.get("utm_source") || "").trim();
+  if (!src) return;
+  const hit = { source: src.toLowerCase().slice(0, 60), medium: (q.get("utm_medium") || "").toLowerCase().slice(0, 60), campaign: (q.get("utm_campaign") || "").toLowerCase().slice(0, 80), at: Date.now() };
+  try { if (!firstSource()) localStorage.setItem("grove_src", JSON.stringify(hit)); } catch (e) {}
+  if (DEMO) return;
+  try { const c = await client(); await c.rpc("track_visit", { p_source: hit.source, p_medium: hit.medium, p_campaign: hit.campaign, p_visitor: visitorId(), p_page: location.pathname + (q.get("q") ? "?q=" + q.get("q") : "") }); } catch (e) {}
+}
 export async function emailSignUp(email, password, redirectPath) {
   if (DEMO) { db().session = { id: "demo-user", email: "you@example.com" }; save(); return { demo: true }; }
   const c = await client();
   const redirect = new URL(redirectPath || location.pathname + location.search, location.origin).href;
-  const { data, error } = await c.auth.signUp({ email, password, options: { emailRedirectTo: redirect, data: { terms_accepted_at: new Date().toISOString(), terms_version: "2026-12-07" } } });
+  const { data, error } = await c.auth.signUp({ email, password, options: { emailRedirectTo: redirect, data: { terms_accepted_at: new Date().toISOString(), terms_version: "2026-12-07", ...(firstSource() ? { utm_source: firstSource().source, utm_medium: firstSource().medium, utm_campaign: firstSource().campaign } : {}) } } });
   if (error) throw new Error(authMsg(error.message));
   if (data.user && Array.isArray(data.user.identities) && !data.user.identities.length) throw new Error(authMsg("already registered"));
   return { confirm: !data.session };
@@ -700,6 +716,10 @@ export const admin = {
     if (error) throw error; return data || [];
   },
   // Keys are stored as fingerprints only: admins can see when a key was made and make a new one (shown once)
+  async traffic() {
+    if (DEMO) return [{ source: "sher_community", medium: "community", campaign: "onnit_december_2026", visitors: 42, signups: 9, joined: 7, submitted: 3, last_visit: new Date().toISOString() }];
+    const c = await client(); return must(await c.rpc("admin_traffic"));
+  },
   async brandKeyDates() {
     if (DEMO) return db().brands.map((b) => ({ brand_id: b.id, created_at: new Date().toISOString() }));
     const c = await client(); return must(await c.rpc("admin_brand_key_dates"));
