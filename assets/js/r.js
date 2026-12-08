@@ -8,7 +8,7 @@ try {
   const url = code ? await trackClick(code.toLowerCase(), visitor, platform) : null;
   let ok = false; try { const u = new URL(url); ok = u.protocol === "https:" || u.protocol === "http:"; } catch (e) {}
   if (ok) location.replace(url);
-  else document.getElementById("m").innerHTML = 'This link isn\'t active anymore. <a href="/">See Grove campaigns</a>';
+  else document.getElementById("m").innerHTML = 'This link isn\'t active anymore. <a href="/">See Grove Creators campaigns</a>';
 } catch (e) {
-  document.getElementById("m").innerHTML = 'Something went wrong opening this link. <a href="/">See Grove campaigns</a>';
+  document.getElementById("m").innerHTML = 'Something went wrong opening this link. <a href="/">See Grove Creators campaigns</a>';
 }

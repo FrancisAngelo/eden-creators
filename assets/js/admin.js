@@ -54,14 +54,14 @@ function mfaScreen(user, st) {
     };
   };
   if (!enrolling) {
-    box.innerHTML = head + `<p class="muted" style="margin-top:8px">Open your authenticator app and enter the 6-digit code for Grove.</p>` + codeForm("6-digit code") + foot;
+    box.innerHTML = head + `<p class="muted" style="margin-top:8px">Open your authenticator app and enter the 6-digit code for Grove Creators.</p>` + codeForm("6-digit code") + foot;
     bind(st.verified[0].id); return;
   }
   box.innerHTML = head + `<p class="muted" style="margin-top:8px">Admins need a second step to sign in. Set it up once, takes a minute.</p><p class="muted small" style="margin-top:10px">Loading…</p>` + foot;
   mfaEnroll().then(({ factorId, qr, secret }) => {
     box.innerHTML = head + `<ol class="mfa-steps">
         <li>Install an authenticator app on your phone, like Google Authenticator, Microsoft Authenticator, or 1Password.</li>
-        <li>In the app, add an account and scan this code.<div class="mfa-qr"><img src="${esc(qr)}" alt="QR code to add Grove to your authenticator app" width="180" height="180"></div>
+        <li>In the app, add an account and scan this code.<div class="mfa-qr"><img src="${esc(qr)}" alt="QR code to add Grove Creators to your authenticator app" width="180" height="180"></div>
           Can't scan? Enter this key instead: <code class="mfa-secret">${esc(secret.replace(/(.{4})/g, "$1 ").trim())}</code></li>
         <li>Type the 6-digit code the app shows.</li></ol>` + codeForm("6-digit code from the app") + foot;
     bind(factorId);
@@ -600,7 +600,7 @@ function importTab() {
   if (!S.impQuest) S.impQuest = (S.quests.find((q) => q.details?.mode === "hashtag" && q.published) || S.quests.find((q) => q.published) || S.quests[0] || {}).id || "";
   const q = S.quests.find((x) => x.id === S.impQuest);
   $("#panel").innerHTML = `<section class="card"><h2>Import posts</h2>
-    <p class="hint">For hashtag campaigns, creators don't submit anything. Export the posts that used ${q?.hashtags?.length ? `<b>${esc(q.hashtags.join(" "))}</b>` : "the campaign hashtag"} (for example from Onnit), then paste the file here. Each post is matched to a creator by the social handle in their Grove profile and added to Review videos. Posts you've already imported just get their numbers updated.</p>
+    <p class="hint">For hashtag campaigns, creators don't submit anything. Export the posts that used ${q?.hashtags?.length ? `<b>${esc(q.hashtags.join(" "))}</b>` : "the campaign hashtag"} (for example from Onnit), then paste the file here. Each post is matched to a creator by the social handle in their profile and added to Review videos. Posts you've already imported just get their numbers updated.</p>
     <div class="toolbar"><select id="imp-q">${qOptions(S.impQuest)}</select><label class="btn btn-ghost btn-sm" style="cursor:pointer">Choose CSV file<input type="file" id="imp-file" accept=".csv,.tsv,text/csv,text/plain" hidden></label></div>
     <div class="field" style="margin-top:12px"><label for="imp-text">Or paste the export (CSV, first row is the column names)</label><textarea id="imp-text" rows="6" placeholder="url,username,platform,date,views,likes,comments,shares,saves,caption"></textarea>
       <span class="hint">Column names are read loosely: link/url, username/handle/author, date, views/plays, likes, comments, shares, saves, caption. Platform is worked out from the link if there's no column for it.</span></div>
@@ -614,13 +614,13 @@ function importTab() {
     const known = new Set(S.subs.filter((x) => x.quest_id === S.impQuest).flatMap((x) => PLATFORMS.map(([k]) => x[k]).filter(Boolean).map(normLink)));
     rows.forEach((r) => { r.creator = matchCreator(r); r.exists = known.has(normLink(r.url)); });
     const ok = rows.filter((r) => r.creator), miss = rows.filter((r) => !r.creator);
-    out.innerHTML = `<div class="tiles"><div class="tile"><div class="l">Posts in the file</div><div class="v">${num(rows.length)}</div></div><div class="tile"><div class="l">Matched to a creator</div><div class="v">${num(ok.length)}</div><div class="s">${num(ok.filter((r) => r.exists).length)} already imported, numbers will update</div></div><div class="tile"><div class="l">No matching creator</div><div class="v">${num(miss.length)}</div><div class="s">Not on Grove yet, or the handle isn't in their profile</div></div></div>
+    out.innerHTML = `<div class="tiles"><div class="tile"><div class="l">Posts in the file</div><div class="v">${num(rows.length)}</div></div><div class="tile"><div class="l">Matched to a creator</div><div class="v">${num(ok.length)}</div><div class="s">${num(ok.filter((r) => r.exists).length)} already imported, numbers will update</div></div><div class="tile"><div class="l">No matching creator</div><div class="v">${num(miss.length)}</div><div class="s">Not on Grove Creators yet, or the handle isn't in their profile</div></div></div>
       <div class="tbl-wrap" style="margin-top:14px"><table class="tbl"><thead><tr><th>Creator</th><th>Post</th><th>Posted</th><th class="r">Views</th><th class="r">Likes</th><th class="r">Comments</th><th class="r">Shares</th><th class="r">Saves</th><th></th></tr></thead><tbody>
       ${rows.map((r) => `<tr><td>${r.creator ? `<b>${esc(r.creator.display_name || r.creator.email)}</b>` : `<span class="flag">No match</span>`}<div class="faint small">@${esc(r.handle || "unknown")}</div></td><td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc((PLATFORMS.find(([k]) => k === r.platform) || ["", "Link"])[1])}</a><div class="faint small">${esc(r.title.slice(0, 50))}</div></td><td class="small">${esc(r.posted_on || "–")}</td>
         ${["views", "likes", "comments", "shares", "saves"].map((m) => `<td class="r">${r[m] === "" ? "–" : num(r[m])}</td>`).join("")}<td class="small faint">${r.creator ? (r.exists ? "Update numbers" : "New") : "Skipped"}</td></tr>`).join("")}
       </tbody></table></div>
       ${ok.length ? `<div style="display:flex;gap:12px;align-items:center;margin-top:14px"><button class="btn" id="imp-go" type="button">Import ${num(ok.length)} post${ok.length === 1 ? "" : "s"}</button><span class="msg" id="imp-msg"></span></div>` : ""}
-      ${miss.length ? `<p class="hint" style="margin-top:10px">Unmatched posts are skipped. Ask those creators to sign in and add that account to their Grove profile, then import again.</p>` : ""}`;
+      ${miss.length ? `<p class="hint" style="margin-top:10px">Unmatched posts are skipped. Ask those creators to sign in and add that account to their profile, then import again.</p>` : ""}`;
     const go = $("#imp-go"); if (go) go.onclick = async () => {
       go.disabled = true; $("#imp-msg").className = "msg"; $("#imp-msg").textContent = "Importing…";
       try { const res = await admin.importPosts(S.impQuest, ok.map((r) => ({ ...r, user_id: r.creator.id }))); await load(); toast(`${res.added} new, ${res.updated} updated`); $("#imp-msg").className = "msg ok"; $("#imp-msg").textContent = `Done: ${res.added} new posts in Review videos, ${res.updated} updated.`; }
@@ -717,7 +717,7 @@ async function signups() {
     <p class="msg" id="u-msg"></p></section>
   ${brand ? `<section class="card"><h2>Connect ${esc(brand.name)}</h2>
     <p class="hint">Creator links send people to the product with <code>?ref=CODE</code> in the address. Save that code when someone signs up, then have the product's server report it once. Keep the key private: it's only for the product's server, never its website code.</p>
-    <div class="field"><label>Secret key for ${esc(brand.name)}</label>${key ? `<div class="linkbox" style="max-width:none"><input class="input" readonly id="bk-val" value="${esc(key)}"><button class="btn btn-sm" type="button" id="bk-copy">Copy key</button></div><p class="hint" style="color:var(--warn,#e0a63a)"><b>Copy it now.</b> For safety, Grove only stores a fingerprint of this key, so it can't be shown again. The previous key has stopped working.</p>` : `<p class="hint">${keyAt ? `A key is active (made ${esc(fmtDate(keyAt))}). Keys can't be viewed after they're made. If the product team lost it, make a new one: the old key stops working right away.` : "No key yet."}</p><button class="btn btn-ghost btn-sm" type="button" id="bk-new">${keyAt ? "Make a new key" : "Make a key"}</button>`}</div>
+    <div class="field"><label>Secret key for ${esc(brand.name)}</label>${key ? `<div class="linkbox" style="max-width:none"><input class="input" readonly id="bk-val" value="${esc(key)}"><button class="btn btn-sm" type="button" id="bk-copy">Copy key</button></div><p class="hint" style="color:var(--warn,#e0a63a)"><b>Copy it now.</b> For safety, Grove Creators only stores a fingerprint of this key, so it can't be shown again. The previous key has stopped working.</p>` : `<p class="hint">${keyAt ? `A key is active (made ${esc(fmtDate(keyAt))}). Keys can't be viewed after they're made. If the product team lost it, make a new one: the old key stops working right away.` : "No key yet."}</p><button class="btn btn-ghost btn-sm" type="button" id="bk-new">${keyAt ? "Make a new key" : "Make a key"}</button>`}</div>
     <pre class="code">POST ${esc(SUPABASE_URL || "https://YOUR-PROJECT.supabase.co")}/rest/v1/rpc/record_conversion
 apikey: ${esc(SUPABASE_ANON_KEY || "PUBLISHABLE_KEY")}
 Content-Type: application/json

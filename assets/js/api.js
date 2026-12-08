@@ -398,7 +398,7 @@ export async function mfaEnroll() {
   const c = await client();
   const st = await mfaState();
   for (const x of st.unverified || []) await c.auth.mfa.unenroll({ factorId: x.id });
-  const { data, error } = await c.auth.mfa.enroll({ factorType: "totp", friendlyName: "Grove admin " + new Date().toISOString().slice(0, 16) });
+  const { data, error } = await c.auth.mfa.enroll({ factorType: "totp", friendlyName: "Grove Creators admin " + new Date().toISOString().slice(0, 16) });
   if (error) throw new Error(error.message);
   // the QR comes as an unencoded SVG data URL; encode it so characters like "#" can't break the image
   let qr = data.totp.qr_code || "";

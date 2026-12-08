@@ -621,3 +621,6 @@ dialog.signin::backdrop { background: rgba(0, 0, 0, 0.7); }
 .submit-link { max-width: 640px; }
 html, body { overflow-x: clip; }
 .pw-hint { margin: -6px 0 12px !important; font-size: .85rem; color: var(--ink-2); }
+.logo .logo-word { color: inherit; display: inline-flex; align-items: baseline; gap: .32em; }
+.logo .logo-sub { font-weight: 500; font-size: .62em; letter-spacing: .02em; color: var(--ink-2); }
+@media (max-width: 380px) { .logo .logo-sub { display: none; } }

@@ -11,6 +11,19 @@ const SUB = () => Q?.details?.mode === "link";
 // Show rewards as one prize pool, without per-prize amounts
 const POOL = () => !!Q?.details?.hide_breakdown;
 const LINK_HOSTS = [["tiktok", /(^|\.)tiktok\.com$/i], ["instagram", /(^|\.)instagram\.com$/i], ["facebook", /(^|\.)(facebook\.com|fb\.watch|fb\.com)$/i], ["threads", /(^|\.)threads\.(net|com)$/i], ["youtube", /(^|\.)(youtube\.com|youtu\.be)$/i], ["x", /(^|\.)(x\.com|twitter\.com)$/i]];
+// Is this a link to one post (not a profile or home page)?
+function isPostLink(k, url) {
+  try {
+    const u = new URL(url), path = u.pathname.replace(/\/+$/, ""), h = u.hostname.toLowerCase();
+    if (k === "tiktok") return /^(vm|vt)\.tiktok\.com$/.test(h) ? path.length > 3 : /\/(video|photo)\/\d{6,}/.test(path) || /^\/t\/[\w-]{5,}/.test(path);
+    if (k === "instagram") return /\/(p|reel|reels|tv)\/[\w-]{5,}/.test(path);
+    if (k === "threads") return /\/post\/[\w-]{5,}/.test(path);
+    if (k === "x") return /\/status\/\d{6,}/.test(path);
+    if (k === "youtube") return h === "youtu.be" ? path.length > 5 : /\/shorts\/[\w-]{5,}/.test(path) || (path === "/watch" && !!u.searchParams.get("v"));
+    if (k === "facebook") return h === "fb.watch" ? path.length > 3 : /\/(reel|videos|posts|watch|share|permalink\.php|story\.php|photo|photos)\b/.test(path) || /\/share\//.test(path) || u.searchParams.has("v") || u.searchParams.has("story_fbid");
+    return false;
+  } catch (e) { return false; }
+}
 function platformOf(url) { try { const h = new URL(url).hostname; return (LINK_HOSTS.find(([, re]) => re.test(h)) || [null])[0]; } catch (e) { return null; } }
 const TAG = () => (Q?.hashtags || [])[0] || "";
 const PER = () => Number(Q?.details?.paid_per_creator) || 0;
@@ -19,7 +32,7 @@ async function main() {
   USER = await mountHeader();
   try { Q = await getQuest(slug); } catch (e) { console.error(e); }
   if (!Q) { const m = document.createElement("meta"); m.name = "robots"; m.content = "noindex"; document.head.appendChild(m); $("#quest").innerHTML = '<div class="wrap" style="padding:80px 0"><div class="empty">This campaign doesn\'t exist or isn\'t public yet.<br><a class="btn btn-sm" href="index.html#quests" style="margin-top:14px">See all campaigns</a></div></div>'; return; }
-  document.title = `${Q.title} · ${Q.brand?.name || "Grove"} campaign`;
+  document.title = `${Q.title} · ${Q.brand?.name || "Grove Creators"} campaign`;
   JOINED = USER ? (await myJoins()).some((j) => j.quest_id === Q.id) : false;
   if (USER) PROFILE = await myProfile().catch(() => null);
   if (JOINED) await loadChat();
@@ -280,12 +293,12 @@ const ytId = (u) => { const m = String(u || "").match(/(?:youtu\.be\/|v=|embed\/
 const embedFor = (u) => { const y = ytId(u); if (y) return `https://www.youtube-nocookie.com/embed/${y}`; const g = String(u || "").match(/drive\.google\.com\/file\/d\/([\w-]+)/); return g ? `https://drive.google.com/file/d/${g[1]}/preview` : ""; };
 function rulesHTML() {
   const d = D(), video = list(d.rules_video), posting = list(Q.rules), not = list(d.rules_not);
-  const postingAll = [...posting, ...(HT() && TAG() ? [`Caption includes ${TAG()}`, "Posted from an account in your Grove profile"] : []), `Posted between ${fmtDate(Q.start_at)} and ${fmtDate(Q.end_at, { year: "numeric" })} on a public account`, "Marked as a paid partnership or with #ad", ...(HT() ? [] : ["Submitted through the Submit tab"]), "Stays public until winners are announced"];
+  const postingAll = [...posting, ...(HT() && TAG() ? [...(posting.some((x) => x.includes(TAG())) ? [] : [`Caption includes ${TAG()}`]), "Posted from an account in your profile"] : []), `Posted between ${fmtDate(Q.start_at)} and ${fmtDate(Q.end_at, { year: "numeric" })} on a public account`, "Marked as a paid partnership or with #ad", ...(HT() ? [] : ["Submitted through the Submit tab"]), "Stays public until winners are announced"];
   const notAll = [...not, "Bought views, likes, or engagement pods", "Reposting the same video on one platform for extra entries"];
   const col = (t, arr, cls) => `<div><h3>${t}</h3><ul class="${cls}">${arr.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`;
   return `${HT() ? `<h2>The brief</h2>${briefHTML().replace('<div class="brief" style="margin-top:36px">', '<div class="brief" style="margin-top:12px">')}<h2 style="margin-top:44px">What makes a video qualify</h2>` : "<h2>What makes a video qualify</h2>"}<p class="intro">A video counts toward rewards only if it meets all of these. Every video is reviewed by the team.</p>
     <div class="rules-grid">${video.length ? col("The video", video, "checks") : ""}${col("Posting", postingAll, "checks")}${col("Not allowed", notAll, "crosses")}</div>
-    <div class="crosspost-note"><strong>Posted the same video on several apps?</strong> It counts as one entry, but views and engagement from every app are added together. ${HT() ? "We match them up when we find your posts." : "Submit all the links in one form."}</div>`;
+    <div class="crosspost-note"><strong>Posted the same video on several apps?</strong> ${SUB() ? "It counts as one video. Submit just one link for it, ideally the post with the most views." : `It counts as one entry, but views and engagement from every app are added together. ${HT() ? "We match them up when we find your posts." : "Submit all the links in one form."}`}</div>`;
 }
 function faqHTML() {
   const d = D(), rs = Q.rewards || [], t = new Set(rs.map((r) => r.type));
@@ -294,12 +307,13 @@ function faqHTML() {
     ["How are the top creators picked?", Q.rank_by === "signups" ? "We count sign-ups through each creator's link. The creators with the most sign-ups win the ranked prizes." : "We add up the views, likes, comments, shares, and saves across all your approved videos posted during the campaign. The highest totals win the ranked prizes."],
     ...(t.has("bounty") && POOL() ? [["How does pay per video work?", `Approved videos get paid while paid spots last${PER() ? `, up to ${money(PER() * (Number(rs.find((r) => r.type === "bounty").amount) || 0))} per creator` : ""}. Every approved video also counts toward the leaderboard prizes.`]] : []),
     ...(t.has("bounty") && !POOL() ? [["How does pay per video work?", `Every approved video earns ${money(rs.find((r) => r.type === "bounty").amount)}${rs.find((r) => r.type === "bounty").quantity ? `, first come first served, until ${num(rs.find((r) => r.type === "bounty").quantity)} videos are paid across the campaign` : ""}${PER() ? `. Each creator can be paid for up to ${num(PER())} videos` : ""}${rs.find((r) => r.type === "bounty").quantity || PER() ? ". After that, approved videos still count toward the top prizes" : ""}. Low-effort or off-brief videos aren't approved.`]] : []),
-    ...(t.has("commission") ? [["How does the commission work?", `You earn ${Number(rs.find((r) => r.type === "commission").amount)}% on eligible payments from people who join through your creator link.`]] : []),
+    ...(t.has("commission") && !list(d.faq).some((x) => /commission/i.test(x.split("\n")[0])) ? [["How does the commission work?", `You earn ${Number(rs.find((r) => r.type === "commission").amount)}% on eligible payments from people who join through your creator link.`]] : []),
     ...(t.has("picked") ? [["How do the bonus prizes work?", rs.filter((r) => r.type === "picked").map((r) => `${r.title || "Bonus prize"}: ${r.description || "picked by the team"}`).join(" ")]] : []),
-    ...(SUB() ? [["How do I submit my video?", "Post it, then open How to join and paste the post link. One link per post. We review links within 24 hours, and approved videos show up on the leaderboard."]] : HT() ? [["Do I need to submit my videos?", `No. Post with ${TAG() || "the campaign hashtag"} from an account in your Grove profile and we'll find it. Finding and checking new videos takes up to 24 hours, so yours will show up under How to join and on the leaderboard within a day of posting.`]] : []),
-    ["If I post the same video on several platforms, does it count more than once?", "No, it counts as one entry. Views and engagement from every platform are added together, so cross-posting still helps your total."],
+    ...(SUB() ? [["How do I submit my video?", "Post it, then open How to join and paste the post link. One link per post. We review links within 24 hours, and approved videos show up on the leaderboard."]] : HT() ? [["Do I need to submit my videos?", `No. Post with ${TAG() || "the campaign hashtag"} from an account in your profile and we'll find it. Finding and checking new videos takes up to 24 hours, so yours will show up under How to join and on the leaderboard within a day of posting.`]] : []),
+    SUB() ? ["If I post the same video on several platforms, does it count more than once?", "No. Each video counts once, so submit one link per video, ideally the post with the most views. Reposting the same video doesn't count as a new video."]
+      : ["If I post the same video on several platforms, does it count more than once?", "No, it counts as one entry. Views and engagement from every platform are added together, so cross-posting still helps your total."],
     ["How do you check my numbers?", "We review your public posts on every platform you submitted. Keep your videos public until winners are announced. The team may message you to confirm your numbers."],
-    ["When and how do I get my reward?", "After the campaign ends, the team checks the final numbers and contacts winners by email to arrange the reward."],
+    ["When and how do I get my reward?", "After the campaign ends, the team verifies the final numbers and emails everyone who earned a reward. The payout rules (linked at the bottom of the page) explain timing and payment methods."],
     ...list(d.faq).map((b) => { const [q, ...a] = b.split("\n"); return [q.trim(), a.join(" ").trim()]; }).filter(([q, a]) => q && a),
   ];
   return `<h2>Questions</h2><div class="faq">${qa.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("")}</div>${communityHTML()}`;
@@ -309,9 +323,9 @@ function cheerLine() {
   const t = new Set((Q.rewards || []).map((r) => r.type));
   const bits = [];
   if (t.has("pool_share")) bits.push("the engagement pool pays every approved creator their share");
-  if (t.has("bounty")) bits.push("every approved video earns a fixed amount");
+  if (t.has("bounty")) bits.push(POOL() ? "approved videos get paid while paid spots last" : "every approved video earns a fixed amount");
   if (t.has("signup_bounty")) bits.push("every sign-up through your link earns a fixed amount");
-  if (t.has("commission")) bits.push("you earn commission from your creator link");
+  if (t.has("commission")) bits.push(HT() ? "you earn commission through your referral link" : "you earn commission from your creator link");
   if (t.has("picked")) bits.push("the team also picks winners outside the top ranks");
   const joined = bits.length > 1 ? bits.slice(0, -1).join(", ") + ", and " + bits[bits.length - 1] : bits[0];
   return bits.length ? joined.replace(/^./, (c) => c.toUpperCase()) + "." : "Keep posting: every approved video adds to your total.";
@@ -379,7 +393,7 @@ function submitLinkHTML(st) {
   return `<h3 class="steps-h" id="submit">Submit your post</h3>
     <form class="form-card submit-link" id="link-form" novalidate>
       <div class="field"><label for="f-link">Post link</label><input id="f-link" inputmode="url" autocomplete="off" required placeholder="Paste your TikTok, Instagram, Facebook, Threads, YouTube or X link"></div>
-      <p class="hint faint small" style="margin:-4px 0 12px">One link per post. Posted the same video on several apps? Submit each link. Each one is reviewed, usually within 24 hours.</p>
+      <p class="hint faint small" style="margin:-4px 0 12px">One link per video. Posted the same video on several apps? Submit just one link, ideally the one with the most views. Each link is reviewed, usually within 24 hours.</p>
       <button class="btn" type="submit">Submit link</button>
       <p class="msg" id="link-msg" role="status"></p>
     </form>`;
@@ -391,6 +405,7 @@ async function onSubmitLink(e) {
   const plat = platformOf(v);
   inp.classList.remove("invalid");
   if (!plat) { inp.classList.add("invalid"); msg.className = "msg err"; msg.textContent = "Paste the link to your post on TikTok, Instagram, Facebook, Threads, YouTube or X."; inp.focus(); return; }
+  if (!isPostLink(plat, v)) { inp.classList.add("invalid"); msg.className = "msg err"; msg.textContent = "That looks like a profile or page link. Open your post, tap Share, then Copy link, and paste that."; inp.focus(); return; }
   if ((Q.platforms || []).length && !Q.platforms.includes(plat)) { inp.classList.add("invalid"); msg.className = "msg err"; msg.textContent = "This campaign doesn't take posts from that app."; return; }
   const today = new Date().toLocaleDateString("en-CA", { timeZone: TIMEZONE });
   const name = (PLATFORMS.find(([k]) => k === plat) || [plat, plat])[1];
@@ -404,7 +419,7 @@ function postHTML(st) {
   const accts = SOCIALS.filter(([k]) => String(P[k] || "").trim()).map(([k, l]) => `<li><b>${esc(l)}</b> ${esc(P[k])}</li>`).join("");
   const acct = Q.details?.tag_account || "@" + String(brand).toLowerCase().replace(/\s+/g, "") + ".ai";
   const done = (ok) => (ok ? ' class="done"' : "");
-  return `<p class="intro">${SUB() ? "Post your video, then paste its link here. That's it." : "No forms to fill in. Post your video with this hashtag from an account in your Grove profile, and we'll find it."}</p>
+  return `<p class="intro">${SUB() ? "Post your video, then paste its link here. That's it." : "No forms to fill in. Post your video with this hashtag from an account in your profile, and we'll find it."}</p>
     <h3 class="steps-h">How to start</h3>
     <ol class="post-steps start-steps">
       <li${done(USER)}>${USER ? "<b>Sign in or create an account.</b>" : `<button class="step-link" type="button" data-signin data-next="${esc(location.pathname + location.search)}">Sign in or create an account</button>`}</li>
@@ -457,7 +472,7 @@ function profileDialog() {
   if (!dlg) { dlg = document.createElement("dialog"); dlg.id = "profile-dlg"; dlg.className = "signin"; document.body.appendChild(dlg); }
   const P = PROFILE || {};
   dlg.innerHTML = `<button class="x-btn" type="button" aria-label="Close" data-close>×</button><div class="signin-body">
-    <h2>Set up your profile</h2><p>One step before you join. ${HT() ? "We find your campaign videos by these accounts, so add the ones you'll post from." : "Your name shows on the leaderboard."}</p>
+    <h2>Set up your profile</h2><p>One step before you join. ${HT() ? "We check that your videos come from these accounts, so add the ones you'll post from." : "Your name shows on the leaderboard."}</p>
     <form id="pd-form" novalidate>
       <div class="field"><label for="pd-name">Display name</label><input id="pd-name" name="display_name" maxlength="60" required value="${esc(P.display_name || "")}" placeholder="Juana D."></div>
       ${SOCIALS.slice(0, 4).map(([k, l]) => `<div class="field"><label for="pd-${k}">${l}</label><input id="pd-${k}" name="${k}" value="${esc(P[k] || "")}" placeholder="${k === "facebook" ? "Page or profile link" : "@yourname"}"></div>`).join("")}

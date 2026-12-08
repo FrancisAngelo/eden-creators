@@ -125,7 +125,7 @@ function linksTab() {
 function profileTab() {
   const profile = D.profile, LOCK = socialsLockedUntil(profile);
   $("#me-panel").innerHTML = `<div class="form-card" style="max-width:620px">
-      <p class="muted small" style="margin-bottom:18px">Your display name shows on leaderboards. Add the accounts you post from: we find your campaign videos by these handles, so you need at least one before you can join a campaign.</p>
+      <p class="muted small" style="margin-bottom:18px">Your display name shows on leaderboards. Add the accounts you post from: we check that the videos you submit are yours, so you need at least one before you can join a campaign.</p>
       ${LOCK ? `<div class="cheer" style="margin-bottom:18px"><strong>Your social accounts are locked until ${esc(fmtDate(LOCK))}.</strong> You can change them once every ${SOCIAL_COOLDOWN_DAYS} days.</div>` : `<div class="cheer" style="margin-bottom:18px"><strong>Double-check your social accounts before saving.</strong> Once saved, you can't change them again for ${SOCIAL_COOLDOWN_DAYS} days.</div>`}
       <form id="profile-form">
         <div class="row2">

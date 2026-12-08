@@ -93,7 +93,7 @@ export async function mountHeader(active) {
   host.innerHTML = `
     ${DEMO ? '<div class="demo-bar">Demo mode: sample data, saved only in this browser. Connect Supabase to go live.</div>' : ""}
     <header class="topbar"><div class="wrap">
-      <a class="logo" href="index.html" aria-label="Grove home"><img class="logo-mark" src="assets/img/logo.svg" alt="" width="34" height="34">grove</a>
+      <a class="logo" href="index.html" aria-label="Grove Creators home"><img class="logo-mark" src="assets/img/logo.svg" alt="" width="34" height="34"><span class="logo-word">grove<span class="logo-sub">creators</span></span></a>
       <nav class="nav" aria-label="Main">
         <a href="index.html#quests" ${active === "quests" ? 'aria-current="page"' : ""}>Campaigns</a>
         <a href="index.html#how">How it works</a>
@@ -107,7 +107,7 @@ export async function mountHeader(active) {
   const setH = () => document.documentElement.style.setProperty("--hdr", host.offsetHeight + "px");
   setH(); addEventListener("resize", setH);
   // say clearly that sign-in worked (on some pages only the header changes)
-  try { const h = sessionStorage.getItem("grove_hello"); if (h && user) { sessionStorage.removeItem("grove_hello"); setTimeout(() => toast(h === "new" ? "Welcome to Grove! Your account is ready." : "You're signed in."), 300); } } catch (e) {}
+  try { const h = sessionStorage.getItem("grove_hello"); if (h && user) { sessionStorage.removeItem("grove_hello"); setTimeout(() => toast(h === "new" ? "Welcome to Grove Creators! Your account is ready." : "You're signed in."), 300); } } catch (e) {}
   return user;
 }
 /* If a page is still "Loading…" after a while (slow connection or a blocked script), say so and offer a retry */
@@ -119,11 +119,11 @@ setTimeout(() => {
 }, 15000);
 let dlg;
 const MODES = {
-  signin: { h: "Sign in to Grove", p: "Welcome back. Sign in with your email and password.", btn: "Sign in", pw: true },
-  signup: { h: "Create your Grove account", p: "Free, and no follower minimum. Use an email you check: we send campaign updates there.", btn: "Create account", pw: true },
+  signin: { h: "Sign in to Grove Creators", p: "Welcome back. Sign in with your email and password.", btn: "Sign in", pw: true },
+  signup: { h: "Create your Grove Creators account", p: "Free, and no follower minimum. Use an email you check: we send campaign updates there.", btn: "Create account", pw: true },
   forgot: { h: "Reset your password", p: "Enter your email and we'll send you a link to set a new password.", btn: "Send reset link", pw: false },
   link: { h: "Sign in with an email link", p: "We'll email you a link that signs you in. No password needed.", btn: "Email me a sign-in link", pw: false },
-  reset: { h: "Set a new password", p: "Choose a new password for your Grove account.", btn: "Save new password", pw: true, noEmail: true },
+  reset: { h: "Set a new password", p: "Choose a new password for your Grove Creators account.", btn: "Save new password", pw: true, noEmail: true },
 };
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAIL_HOSTS = ["gmail.com", "yahoo.com", "yahoo.com.ph", "outlook.com", "hotmail.com", "icloud.com", "ymail.com", "live.com", "proton.me", "protonmail.com", "aol.com", "msn.com"];
@@ -145,7 +145,7 @@ function renderDialog(mode) {
   const email = $("#signin-email", dlg)?.value || "";
   const alt = {
     signin: `<p class="signin-alt"><button type="button" class="linkish" data-mode="forgot">Forgot password?</button></p>
-      <p class="signin-alt">New to Grove? <button type="button" class="linkish" data-mode="signup">Create an account</button></p>
+      <p class="signin-alt">New to Grove Creators? <button type="button" class="linkish" data-mode="signup">Create an account</button></p>
       <p class="signin-alt faint">Or <button type="button" class="linkish" data-mode="link">email me a sign-in link</button> instead.</p>`,
     signup: `<p class="signin-alt">Already have an account? <button type="button" class="linkish" data-mode="signin">Sign in</button></p>`,
     forgot: `<p class="signin-alt"><button type="button" class="linkish" data-mode="signin">Back to sign in</button></p>`,
