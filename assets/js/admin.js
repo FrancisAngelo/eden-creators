@@ -323,6 +323,7 @@ function linkHandle(k, url) {
 }
 function ownerCheck(s) {
   const out = [];
+  const ch = s.profile?.socials_updated_at; if (ch && Date.now() - new Date(ch) < 14 * 86400000 && new Date(ch) > new Date(s.created_at || 0) - 14 * 86400000) out.push({ ok: false, t: `Changed their social accounts ${fmtDate(ch)}` });
   PLATFORMS.forEach(([k, l]) => {
     if (!s[k]) return;
     const h = linkHandle(k, s[k]); if (!h) return;
