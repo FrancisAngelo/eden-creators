@@ -86,3 +86,10 @@ code { font: 0.85em ui-monospace, SFMono-Regular, Menlo, monospace; }
 .lk-cell b { flex: none; font-size: 0.75rem; color: var(--green); }
 .lk-cell:hover, .lk-cell:focus-visible { border-color: var(--green); color: var(--ink); outline: none; }
 .lk-cell.is-copied { border-color: var(--green); }
+/* Edit / delete pop-ups */
+dialog.adm-dlg { width: min(640px, calc(100vw - 32px)); max-height: calc(100dvh - 40px); overflow-y: auto; }
+.adm-dlg .sg-list { max-height: 50vh; overflow-y: auto; }
+.del-list { margin: 12px 0 0; padding-left: 20px; color: var(--ink-2); display: grid; gap: 4px; }
+.danger-btn { background: var(--bad); color: #fff; box-shadow: none; }
+.danger-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.nowrap { white-space: nowrap; }
