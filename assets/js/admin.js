@@ -696,6 +696,17 @@ async function traffic() {
   const tot = rows.reduce((a, r) => ({ v: a.v + Number(r.visitors), s: a.s + Number(r.signups), j: a.j + Number(r.joined), x: a.x + Number(r.submitted) }), { v: 0, s: 0, j: 0, x: 0 });
   const pct = (a, b) => (b ? Math.round((a / b) * 100) + "%" : "–");
   const camps = S.quests.filter((q) => q.published);
+  // Rebuild the link each row came from, so it can be copied and reused
+  const linkOf = (r) => {
+    if (!r.source || r.medium === "creator") return "";
+    let page = r.page || "";
+    if (!page) { const q = r.campaign && S.quests.find((x) => x.slug === r.campaign.replace(/_/g, "-")); page = q ? "/quest.html?q=" + q.slug : "/"; }
+    const u = new URL(page, location.origin);
+    u.searchParams.set("utm_source", r.source); if (r.medium) u.searchParams.set("utm_medium", r.medium); if (r.campaign) u.searchParams.set("utm_campaign", r.campaign);
+    return u.href;
+  };
+  rows.forEach((r) => (r.link = linkOf(r)));
+  const linkCell = (r) => r.link ? `<button class="lk-cell" type="button" data-copy-url="${esc(r.link)}" title="Click to copy"><span>${esc(r.link.replace(/^https?:\/\//, ""))}</span><b>Copy</b></button>` : `<span class="faint small">${r.medium === "creator" ? "Creator's own link (see Sign-ups)" : "–"}</span>`;
   $("#panel").innerHTML = `
   <section class="card"><h2>Traffic from your links</h2>
     <p class="hint">People who opened a Grove link with UTM tags. Clicks are unique visitors, counted once a day per link. A sign-up counts for the first link that person used (within 30 days).</p>
@@ -705,8 +716,8 @@ async function traffic() {
       <div class="tile"><div class="l">Joined a campaign</div><div class="v">${num(tot.j)}</div></div>
       <div class="tile"><div class="l">Sent a video</div><div class="v">${num(tot.x)}</div></div>
     </div>
-    ${rows.length ? `<div class="tbl-wrap" style="margin-top:16px"><table class="tbl"><thead><tr><th>Source</th><th>Medium</th><th>Campaign</th><th class="r">Clicks</th><th class="r">Sign-ups</th><th class="r">Sign-up rate</th><th class="r">Joined</th><th class="r">Sent a video</th><th>Last click</th></tr></thead>
-      <tbody>${rows.map((r) => `<tr><td><b>${esc(r.source || "(none)")}</b></td><td>${esc(r.medium || "–")}</td><td class="faint">${esc(r.campaign || "–")}</td><td class="r">${num(r.visitors)}</td><td class="r">${num(r.signups)}</td><td class="r">${pct(Number(r.signups), Number(r.visitors))}</td><td class="r">${num(r.joined)}</td><td class="r">${num(r.submitted)}</td><td class="faint small">${r.last_visit ? esc(fmtDate(r.last_visit)) : "–"}</td></tr>`).join("")}</tbody></table></div>
+    ${rows.length ? `<div class="tbl-wrap" style="margin-top:16px"><table class="tbl"><thead><tr><th>Source</th><th>Medium</th><th>Campaign</th><th>Link</th><th class="r">Clicks</th><th class="r">Sign-ups</th><th class="r">Sign-up rate</th><th class="r">Joined</th><th class="r">Sent a video</th><th>Last click</th></tr></thead>
+      <tbody>${rows.map((r) => `<tr><td><b>${esc(r.source || "(none)")}</b></td><td>${esc(r.medium || "–")}</td><td class="faint">${esc(r.campaign || "–")}</td><td>${linkCell(r)}</td><td class="r">${num(r.visitors)}</td><td class="r">${num(r.signups)}</td><td class="r">${pct(Number(r.signups), Number(r.visitors))}</td><td class="r">${num(r.joined)}</td><td class="r">${num(r.submitted)}</td><td class="faint small">${r.last_visit ? esc(fmtDate(r.last_visit)) : "–"}</td></tr>`).join("")}</tbody></table></div>
       <p style="margin-top:12px"><button class="btn btn-ghost btn-sm" type="button" id="tr-csv">Download CSV</button></p>`
       : `<p class="muted" style="margin-top:16px">No clicks yet. Share a link made below, and visits will show up here.</p>`}
   </section>
@@ -722,7 +733,13 @@ async function traffic() {
     </div>
     <div class="linkbox" style="max-width:none"><input id="tl-out" readonly value="" aria-label="Your trackable link"><button class="btn btn-sm" type="button" id="tl-copy">Copy link</button></div>
   </section>`;
-  const csvBtn = $("#tr-csv"); if (csvBtn) csvBtn.onclick = () => csv([["Source", "Medium", "Campaign", "Clicks", "Sign-ups", "Joined", "Sent a video", "Last click"], ...rows.map((r) => [r.source, r.medium, r.campaign, r.visitors, r.signups, r.joined, r.submitted, r.last_visit || ""])], "grove-traffic.csv");
+  const csvBtn = $("#tr-csv"); if (csvBtn) csvBtn.onclick = () => csv([["Source", "Medium", "Campaign", "Link", "Clicks", "Sign-ups", "Joined", "Sent a video", "Last click"], ...rows.map((r) => [r.source, r.medium, r.campaign, r.link, r.visitors, r.signups, r.joined, r.submitted, r.last_visit || ""])], "grove-traffic.csv");
+  $$("[data-copy-url]").forEach((b) => (b.onclick = async () => {
+    const v = b.dataset.copyUrl;
+    try { await navigator.clipboard.writeText(v); } catch (e) { const t = document.createElement("textarea"); t.value = v; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); }
+    b.classList.add("is-copied"); b.querySelector("b").textContent = "Copied"; toast("Link copied");
+    setTimeout(() => { b.classList.remove("is-copied"); b.querySelector("b").textContent = "Copy"; }, 1600);
+  }));
   const slug = (x) => x.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "");
   const build = () => {
     const page = $("#tl-page").value, src = slug($("#tl-src").value);

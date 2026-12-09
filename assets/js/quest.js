@@ -40,7 +40,7 @@ async function main() {
   loadBoard(); loadVideos(); if (JOINED) { loadMine(); loadLink(); }
 }
 
-const TABS = [["prizes", "Prizes & perks"], ["leaderboard", "Leaderboard"], ["can-do", "What it can do"], ["join", "How to join"], ["rules", "Rules"], ["videos", "Creator videos"], ["submit", "Submit a video"], ["faq", "FAQ"]];
+const TABS = [["prizes", "Prizes & perks"], ["leaderboard", "Leaderboard"], ["can-do", "What it can do"], ["rules", "Rules"], ["videos", "Creator videos"], ["submit", "Your link & videos"], ["faq", "FAQ"]];
 const D = () => Q.details || {};
 const pair = (line) => { const i = line.indexOf(":"); return i > 0 ? [line.slice(0, i).trim(), line.slice(i + 1).trim()] : [line.trim(), ""]; };
 const list = (v) => (Array.isArray(v) ? v : String(v || "").split("\n")).map((x) => String(x).trim()).filter(Boolean);
@@ -50,7 +50,7 @@ function render() {
   const st = questStatus(Q), d = D(), brand = Q.brand?.name || "the product";
   const sum = rewardsSummary(Q.rewards);
   const cta = !USER ? `<button class="btn" type="button" data-signin data-next="${esc(location.pathname + location.search)}">Sign in to join</button>`
-    : JOINED ? (SUB() ? `<a class="btn" href="#submit" data-tab-link="submit">${st === "live" ? "Submit your post" : "Your videos"}</a>` : HT() && TAG() ? `<button class="btn" type="button" data-copy-tag>Copy ${esc(TAG())}</button>` : `<a class="btn" href="#submit" data-tab-link="submit">${st === "live" ? "Submit a video" : "You joined"}</a>`)
+    : JOINED ? (st === "live" && (SUB() || !HT()) ? `<button class="btn" type="button" data-open-submit>${SUB() ? "Submit your post" : "Submit a video"}</button>` : HT() && TAG() && !SUB() ? `<button class="btn" type="button" data-copy-tag>Copy ${esc(TAG())}</button>` : `<a class="btn" href="#join" data-tab-link="join">${SUB() ? "Your videos" : "You joined"}</a>`)
     : st === "ended" ? "" : `<button class="btn" type="button" id="join-btn">Join this campaign</button>`;
   const ctaNote = !USER ? "Free. No follower minimum." : JOINED ? "You're in this campaign." : st === "ended" ? "This campaign has ended." : st === "soon" ? "Join now, submit when it opens." : "Free. No follower minimum.";
   const prod = safeUrl(d.cta_url) ? `<a class="btn btn-ghost" href="${esc(d.cta_url)}" target="_blank" rel="noopener">${esc(d.cta_label || "Try " + brand)}</a>` : "";
@@ -87,6 +87,7 @@ function render() {
       </aside>`}
     </div>
   </section>
+  <section class="q-start" id="join" aria-label="How to join"><div class="wrap">${joinHTML()}</div></section>
   <nav class="q-tabs" aria-label="Campaign sections"><div class="wrap" role="tablist">
     ${tabs.map(([k, l]) => `<button class="q-tab ${k === "submit" ? "is-submit" : ""}" role="tab" type="button" id="tab-${k}" aria-controls="panel-${k}" data-tab="${k}">${esc(l)}</button>`).join("")}
   </div></nav>
@@ -100,16 +101,14 @@ function render() {
       <h3 class="lb-sub">Creator videos</h3><p class="intro" style="margin-top:6px">Approved videos from creators in this campaign. Watch a few for ideas, then make your own.</p><div class="vids" id="vids"><div class="empty">Loading…</div></div>
     </section>
     ${list(d.caps).length ? `<section class="q-panel" role="tabpanel" id="panel-can-do" aria-labelledby="tab-can-do">${capsHTML(brand)}</section>` : ""}
-    <section class="q-panel" role="tabpanel" id="panel-join" aria-labelledby="tab-join">${joinHTML()}</section>
     <section class="q-panel" role="tabpanel" id="panel-rules" aria-labelledby="tab-rules">${rulesHTML()}</section>
-    <section class="q-panel" role="tabpanel" id="panel-submit" aria-labelledby="tab-submit">${HT() ? "" : JOINED ? linkHTML() + submitHTML(st) : `<h2>Submit a video</h2><div class="empty" style="margin-top:8px">${st === "ended" ? "This campaign has ended." : "Join the campaign first. You'll get your own creator link and the submit form right here."}${!USER ? `<br><button class="btn btn-sm" type="button" data-signin data-next="${esc(location.pathname + location.search)}" style="margin-top:14px">Sign in to join</button>` : st !== "ended" ? '<br><button class="btn btn-sm" type="button" id="join-btn-2" style="margin-top:14px">Join this campaign</button>' : ""}</div>`}</section>
+    <section class="q-panel" role="tabpanel" id="panel-submit" aria-labelledby="tab-submit">${HT() ? "" : JOINED ? linkHTML() + myVideosHTML(st) : `<h2>Your link & videos</h2><div class="empty" style="margin-top:8px">${st === "ended" ? "This campaign has ended." : "Join the campaign first. You'll get your own creator link, and your videos will show up here."}${!USER ? `<br><button class="btn btn-sm" type="button" data-signin data-next="${esc(location.pathname + location.search)}" style="margin-top:14px">Sign in to join</button>` : st !== "ended" ? '<br><button class="btn btn-sm" type="button" id="join-btn-2" style="margin-top:14px">Join this campaign</button>' : ""}</div>`}</section>
     <section class="q-panel" role="tabpanel" id="panel-faq" aria-labelledby="tab-faq">${faqHTML()}</section>
   </div></div>
   ${samplesHTML()}`;
   ["#join-btn", "#join-btn-2"].forEach((id) => { const b = $(id); if (b) b.addEventListener("click", onJoin); });
   $$("[data-join], [data-profile]").forEach((b) => b.addEventListener("click", onJoin));
-  const f = $("#submit-form"); if (f) f.addEventListener("submit", onSubmit);
-  const lf = $("#link-form"); if (lf) lf.addEventListener("submit", onSubmitLink);
+  $$("[data-open-submit]").forEach((b) => (b.onclick = openSubmit));
   $$("[data-copy-tag]").forEach((b) => (b.onclick = async () => { try { await navigator.clipboard.writeText(TAG()); } catch (e) { const t = document.createElement("textarea"); t.value = TAG(); document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); } toast(TAG() + " copied"); }));
   $$(".q-tab").forEach((b) => (b.onclick = () => showTab(b.dataset.tab, true)));
   $$("[data-tab-link]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); showTab(a.dataset.tabLink, true); }));
@@ -152,6 +151,7 @@ function showTab(k, push) {
   if (k === "mylink") k = "submit";
   if (k === "videos") k = "leaderboard";
   if (HT() && (k === "submit" || k === "post")) k = "join";
+  if (k === "join") { const sec = $("#join"); if (!$$(".q-tab").some((b) => b.getAttribute("aria-selected") === "true")) showTab("prizes", false); if (sec && (push || location.hash === "#join")) sec.scrollIntoView({ behavior: push ? "smooth" : "auto" }); if (push) history.replaceState(null, "", "#join"); return; }
   const ok = $$(".q-tab").map((b) => b.dataset.tab);
   if (!ok.includes(k)) k = "prizes";
   $$(".q-tab").forEach((b) => { const on = b.dataset.tab === k; b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1; });
@@ -275,13 +275,13 @@ function joinHTML() {
     ["Join this campaign", "Tap Join. You get your own creator link right away."],
     ["Read the brief", "Check what to make, the hashtags, and the rules below."],
     ["Post your video", `Post on ${(Q.platforms || []).map((p) => (PLATFORMS.find(([k]) => k === p) || [p, p])[1]).join(", ") || "your own page"} with your creator link in your bio or caption.`],
-    ["Submit it here", "Send your post links in the Submit tab. Approved videos count toward rewards."],
+    ["Submit it here", "Tap Submit a video on this page and paste your post links. Approved videos count toward rewards."],
   ];
-  if (HT()) return `<h2>How to join</h2>${postHTML(questStatus(Q))}`;
+  const st = questStatus(Q);
+  if (HT()) return `<h2>How to join</h2>${postHTML(st)}`;
   return `<h2>How to join</h2>
     <ol class="step-cards">${steps.map(([t, x], i) => `<li><span class="sc-n">${i + 1}</span><h3>${esc(t)}</h3>${x ? `<p>${esc(x)}</p>` : ""}</li>`).join("")}</ol>
-    ${briefHTML()}
-    ${communityHTML()}`;
+    ${JOINED ? submitCtaHTML(st, "Submit a video") : `<div class="submit-cta">${st === "ended" ? '<span class="muted">This campaign has ended.</span>' : !USER ? `<button class="btn" type="button" data-signin data-next="${esc(location.pathname + location.search)}">Sign in to join</button>` : '<button class="btn" type="button" data-join>Join this campaign</button>'}</div>`}`;
 }
 function briefHTML() {
   const d = D(), emb = embedFor(d.orientation_url);
@@ -308,10 +308,10 @@ const ytId = (u) => { const m = String(u || "").match(/(?:youtu\.be\/|v=|embed\/
 const embedFor = (u) => { const y = ytId(u); if (y) return `https://www.youtube-nocookie.com/embed/${y}`; const g = String(u || "").match(/drive\.google\.com\/file\/d\/([\w-]+)/); return g ? `https://drive.google.com/file/d/${g[1]}/preview` : ""; };
 function rulesHTML() {
   const d = D(), video = list(d.rules_video), posting = list(Q.rules), not = list(d.rules_not);
-  const postingAll = [...posting, ...(HT() && TAG() ? [...(posting.some((x) => x.includes(TAG())) ? [] : [`Caption includes ${TAG()}`]), "Posted from an account in your profile"] : []), `Posted between ${fmtDate(Q.start_at)} and ${fmtDate(Q.end_at, { year: "numeric" })} on a public account`, "Marked as a paid partnership or with #ad", ...(HT() ? [] : ["Submitted through the Submit tab"]), "Stays public until winners are announced"];
+  const postingAll = [...posting, ...(HT() && TAG() ? [...(posting.some((x) => x.includes(TAG())) ? [] : [`Caption includes ${TAG()}`]), "Posted from an account in your profile"] : []), `Posted between ${fmtDate(Q.start_at)} and ${fmtDate(Q.end_at, { year: "numeric" })} on a public account`, "Marked as a paid partnership or with #ad", ...(HT() && !SUB() ? [] : ["Submitted on this campaign page"]), "Stays public until winners are announced"];
   const notAll = [...not, "Bought or botted views, likes, or engagement pods", "Reposting the same video on one platform for extra entries"];
   const col = (t, arr, cls) => `<div><h3>${t}</h3><ul class="${cls}">${arr.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`;
-  return `${HT() ? `<h2>The brief</h2>${briefHTML().replace('<div class="brief" style="margin-top:36px">', '<div class="brief" style="margin-top:12px">')}<h2 style="margin-top:44px">What makes a video qualify</h2>` : "<h2>What makes a video qualify</h2>"}<p class="intro">A video counts toward rewards only if it meets all of these. Every video is reviewed by the team.</p>
+  return `<h2>The brief</h2>${briefHTML().replace('<div class="brief" style="margin-top:36px">', '<div class="brief" style="margin-top:12px">')}<h2 style="margin-top:44px">What makes a video qualify</h2><p class="intro">A video counts toward rewards only if it meets all of these. Every video is reviewed by the team.</p>
     <div class="rules-grid">${video.length ? col("The video", video, "checks") : ""}${col("Posting", postingAll, "checks")}${col("Not allowed", notAll, "crosses")}</div>
     <div class="crosspost-note"><strong>Posted the same video on several apps?</strong> ${SUB() ? "Add each link to the same form. It counts as one video, and views from every app are added together." : `It counts as one entry, but views and engagement from every app are added together. ${HT() ? "We match them up when we find your posts." : "Submit all the links in one form."}`}</div>`;
 }
@@ -324,7 +324,7 @@ function faqHTML() {
     ...(t.has("bounty") && !POOL() ? [["How does pay per video work?", `Every approved video earns ${money(rs.find((r) => r.type === "bounty").amount)}${rs.find((r) => r.type === "bounty").quantity ? `, first come first served, until ${num(rs.find((r) => r.type === "bounty").quantity)} videos are paid across the campaign` : ""}${PER() ? `. Each creator can be paid for up to ${num(PER())} videos` : ""}${rs.find((r) => r.type === "bounty").quantity || PER() ? ". After that, approved videos still count toward the top prizes" : ""}. Low-effort or off-brief videos aren't approved.`]] : []),
     ...(t.has("commission") && !list(d.faq).some((x) => /commission/i.test(x.split("\n")[0])) ? [["How does the commission work?", `You earn ${Number(rs.find((r) => r.type === "commission").amount)}% on eligible payments from people who join through your creator link.`]] : []),
     ...(t.has("picked") ? [["How do the bonus prizes work?", rs.filter((r) => r.type === "picked").map((r) => `${r.title || "Bonus prize"}: ${r.description || "picked by the team"}`).join(" ")]] : []),
-    ...(SUB() ? [["How do I submit my video?", "Post it, then open How to join and paste the post link for each app you posted it on, all in one form. We review it within 24 hours, and approved videos show up on the leaderboard."]] : HT() ? [["Do I need to submit my videos?", `No. Post with ${TAG() || "the campaign hashtag"} from an account in your profile and we'll find it. Finding and checking new videos takes up to 24 hours, so yours will show up under How to join and on the leaderboard within a day of posting.`]] : []),
+    ...(SUB() ? [["How do I submit my video?", "Post it, then tap Submit your post at the top of the campaign page and paste the post link for each app you posted it on, all in one form. We review it within 24 hours, and approved videos show up on the leaderboard."]] : HT() ? [["Do I need to submit my videos?", `No. Post with ${TAG() || "the campaign hashtag"} from an account in your profile and we'll find it. Finding and checking new videos takes up to 24 hours, so yours will show up under How to join and on the leaderboard within a day of posting.`]] : []),
     SUB() ? ["If I post the same video on several platforms, does it count more than once?", "It counts as one video. Add every link for it in the same form, and views from all of them are added together. Posting it again on the same app doesn't count as a new video."]
       : ["If I post the same video on several platforms, does it count more than once?", "No, it counts as one entry. Views and engagement from every platform are added together, so cross-posting still helps your total."],
     ["How do you check my numbers?", "We review your public posts on every platform you submitted. Keep your videos public until winners are announced. The team may message you to confirm your numbers."],
@@ -381,14 +381,11 @@ async function loadVideos() {
   } catch (e) { console.error(e); $("#vids").innerHTML = '<div class="empty">Videos couldn\'t load.</div>'; }
 }
 
-function submitHTML(st) {
+function submitFormHTML() {
   const d0 = new Date(Q.start_at).toLocaleDateString("en-CA", { timeZone: TIMEZONE });
   const d1 = new Date(Math.min(Date.now(), new Date(Q.end_at).getTime())).toLocaleDateString("en-CA", { timeZone: TIMEZONE });
   const plats = (Q.platforms?.length ? Q.platforms : PLATFORMS.map(([k]) => k));
-  return `<section class="q-sec" id="submit"><h2>Submit a video</h2>
-    ${st !== "live" ? `<p class="intro">${st === "soon" ? `Submissions open ${esc(fmtDate(Q.start_at))}.` : "This campaign has ended, so it's no longer taking videos."}</p>` : `
-    <p class="intro">One form per video. If you posted the same video on several platforms, add all the links here.</p>
-    <form class="form-card" id="submit-form" novalidate>
+  return `<form id="submit-form" novalidate>
       <div class="row2">
         <div class="field"><label for="f-title">Video title</label><input id="f-title" maxlength="120" required placeholder="What the video is about"></div>
         <div class="field"><label for="f-date">Date posted</label><input id="f-date" type="date" min="${d0}" max="${d1}" value="${d1}" required></div>
@@ -396,22 +393,47 @@ function submitHTML(st) {
       ${plats.map((k) => { const l = (PLATFORMS.find(([x]) => x === k) || [k, k])[1]; return `<div class="field"><label for="f-${k}">${l} link</label><input id="f-${k}" data-plat="${k}" inputmode="url" placeholder="Paste your ${l} post link"></div>`; }).join("")}
       <p class="hint faint small" style="margin:-4px 0 12px">Add at least one link. Keep the post public until the campaign ends.</p>
       <label class="check-line"><input type="checkbox" id="f-ad"> ${esc(Q.brand?.name || "The brand")} can run this video as a partnership ad (TikTok Spark Ads, Meta partnership ads). You stay credited as the creator.</label>
-      <button class="btn" type="submit">Submit video</button>
+      <button class="btn" type="submit" style="width:100%">Submit video</button>
       <p class="msg" id="submit-msg" role="status"></p>
-    </form>`}
-    <div style="margin-top:28px"><h3>Your videos for this campaign</h3><div class="mine" id="mine-list" style="margin-top:12px"></div></div>
+    </form>`;
+}
+function myVideosHTML(st) {
+  return `<section class="q-sec" id="submit"><h2>Your videos</h2>
+    ${submitCtaHTML(st, "Submit a video")}
+    <div class="mine" id="mine-list" style="margin-top:16px"></div>
   </section>`;
 }
-function submitLinkHTML(st) {
+function submitCtaHTML(st, label) {
   if (!JOINED) return "";
-  if (st !== "live") return `<p class="muted" style="margin-top:20px">${st === "soon" ? `Links open ${esc(fmtDate(Q.start_at))}.` : "This campaign has ended, so it's no longer taking videos."}</p>`;
-  return `<h3 class="steps-h" id="submit">Submit your post</h3>
-    <form class="form-card submit-link" id="link-form" novalidate>
+  if (st !== "live") return `<p class="muted" style="margin-top:20px">${st === "soon" ? `Submissions open ${esc(fmtDate(Q.start_at))}.` : "This campaign has ended, so it's no longer taking videos."}</p>`;
+  return `<div class="submit-cta"><button class="btn" type="button" data-open-submit>${esc(label)}</button><span class="faint small">Posted it on more than one app? Add every link in the same form.</span></div>`;
+}
+function linkFormHTML() {
+  return `<form id="link-form" novalidate>
       <p class="faint small" style="margin:0 0 14px">One video per form. Posted it on more than one app? Add each link ${tip("Paste the post link from each app where you posted this video. Open the post, tap Share, then Copy link. It counts as one video, and views from every link are added together. We review within 24 hours.", "How to submit")}</p>
       ${linkPlats().map(([k, l]) => `<div class="field"><label for="f-${k}" class="plat-label"><img class="plat-ic" src="assets/img/social/${k}.svg" alt="" width="18" height="18">${esc(l)} link</label><input id="f-${k}" data-plat="${k}" inputmode="url" autocomplete="off" placeholder="Paste your ${esc(l)} post link"></div>`).join("")}
-      <button class="btn" type="submit">Submit video</button>
+      <button class="btn" type="submit" style="width:100%">Submit video</button>
       <p class="msg" id="link-msg" role="status"></p>
     </form>`;
+}
+/* Submit form in a pop-up, so the page stays clean */
+function openSubmit() {
+  if (!JOINED || questStatus(Q) !== "live") return;
+  let dlg = $("#submit-dlg");
+  if (!dlg) { dlg = document.createElement("dialog"); dlg.id = "submit-dlg"; dlg.className = "signin submit-dlg"; dlg.setAttribute("aria-labelledby", "submit-dlg-h"); document.body.appendChild(dlg); }
+  dlg.innerHTML = `<button class="x-btn" type="button" aria-label="Close" data-close>×</button><div class="signin-body">
+    <h2 id="submit-dlg-h">${SUB() ? "Submit your post" : "Submit a video"}</h2>
+    <p>${SUB() ? "Paste the link to your post. We review it, usually within 24 hours." : "One form per video. If you posted the same video on several platforms, add all the links here."}</p>
+    <div style="margin-top:18px">${HT() ? linkFormHTML() : submitFormHTML()}</div></div>`;
+  dlg.onclick = (ev) => { if (ev.target === dlg || ev.target.closest("[data-close]")) dlg.close(); };
+  const f = $("#link-form", dlg) || $("#submit-form", dlg);
+  f.addEventListener("submit", HT() ? onSubmitLink : onSubmit);
+  dlg.showModal(); setTimeout(() => { const first = $("input", f); if (first) first.focus(); }, 30);
+}
+function submitted() {
+  const dlg = $("#submit-dlg"); if (dlg && dlg.open) dlg.close();
+  toast("Submitted. We'll review it, usually within 24 hours.");
+  loadMine();
 }
 const linkPlats = () => { const ok = Q.platforms?.length ? Q.platforms : PLATFORMS.map(([k]) => k); return PLATFORMS.filter(([k]) => ok.includes(k)); };
 async function onSubmitLink(e) {
@@ -435,7 +457,7 @@ async function onSubmitLink(e) {
   try {
     await submitVideo(Q.id, { title: names.join(" + ") + " video", posted_on: today, ad_permission: false, ...links });
     $$("#link-form [data-plat]").forEach((x) => (x.value = ""));
-    msg.className = "msg ok"; msg.textContent = "Submitted. We'll review it, usually within 24 hours."; loadMine();
+    msg.textContent = ""; submitted();
   } catch (err) { msg.className = "msg err"; msg.textContent = err.message.replace(/^.*?:\s*(?=[A-Z])/, ""); }
   btn.disabled = false;
 }
@@ -461,7 +483,7 @@ function postHTML(st) {
       <li>Make sure to <b>post from an account in your profile</b>. ${tip("We check that every video you submit comes from one of your accounts. Posts from other accounts aren't approved.")}</li>
       <li>Make sure to <b>keep the post public</b>${SUB() ? ". " + tip("Keep it public until winners are announced. Deleted or private posts stop counting.") : ". We check for new videos every day."}</li>
     </ol>
-    ${SUB() ? submitLinkHTML(st) : `<div class="cheer wait-note"><strong>Posted already? Give it up to 24 hours.</strong> We collect and check new videos once a day, so yours can take up to 24 hours to appear here and on the leaderboard. No need to message us. It will show up once we have checked it.</div>`}
+    ${SUB() ? submitCtaHTML(st, "Submit your post") : `<div class="cheer wait-note"><strong>Posted already? Give it up to 24 hours.</strong> We collect and check new videos once a day, so yours can take up to 24 hours to appear here and on the leaderboard. No need to message us. It will show up once we have checked it.</div>`}
     ${JOINED ? `<div class="accts"><h3>Your accounts</h3>${accts ? `<ul>${accts}</ul>` : '<p class="muted small">No accounts yet.</p>'}<a class="btn btn-ghost btn-sm" href="me.html#profile">Edit profile</a></div>`
       : `<div class="empty" style="margin-top:20px">${st === "ended" ? "This campaign has ended." : "Join the campaign first, so your videos count here."}${!USER ? `<br><button class="btn btn-sm" type="button" data-signin data-next="${esc(location.pathname + location.search)}" style="margin-top:14px">Sign in to join</button>` : st !== "ended" ? '<br><button class="btn btn-sm" type="button" id="join-btn-2" style="margin-top:14px">Join this campaign</button>' : ""}</div>`}
     ${JOINED ? `<section class="q-sec found"><h3>${SUB() ? "Your submitted videos" : "Videos we've found for you"}</h3><div class="mine" id="mine-list" style="margin-top:12px"></div></section>` : ""}`;
@@ -491,7 +513,7 @@ async function onJoin(e) {
   const b = e?.currentTarget || $("#join-btn") || $("#join-btn-2") || document.createElement("button");
   if (!profileComplete(PROFILE)) { profileDialog(); return; }
   b.disabled = true; b.textContent = "Joining…";
-  try { await joinQuest(Q.id); toast("You joined the campaign"); JOINED = true; Q.stats.creators++; await loadChat(); render(); loadBoard(); loadVideos(); loadMine(); loadLink(); showTab(HT() ? "join" : "submit", true); }
+  try { await joinQuest(Q.id); toast("You joined the campaign"); JOINED = true; Q.stats.creators++; await loadChat(); render(); loadBoard(); loadVideos(); loadMine(); loadLink(); showTab("join", true); }
   catch (err) { b.disabled = false; b.textContent = "Join this campaign"; toast(err.message); }
 }
 function profileDialog() {
@@ -532,7 +554,7 @@ async function onSubmit(e) {
   if (!links) { const first = $("#submit-form [data-plat]"); first.classList.add("invalid"); bad = bad || first; }
   if (bad) { msg.className = "msg err"; msg.textContent = !links ? "Add at least one post link." : "Check the highlighted fields."; bad.focus(); return; }
   btn.disabled = true; msg.className = "msg"; msg.textContent = "Submitting…";
-  try { await submitVideo(Q.id, f); e.target.reset(); $("#f-date").value = $("#f-date").max; msg.className = "msg ok"; msg.textContent = "Submitted. The team will review it soon."; loadMine(); }
+  try { await submitVideo(Q.id, f); e.target.reset(); $("#f-date").value = $("#f-date").max; msg.textContent = ""; submitted(); }
   catch (err) { msg.className = "msg err"; msg.textContent = err.message.replace(/^.*?:\s*(?=[A-Z])/, ""); }
   btn.disabled = false;
 }
