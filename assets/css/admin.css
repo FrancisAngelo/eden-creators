@@ -80,3 +80,9 @@ code { font: 0.85em ui-monospace, SFMono-Regular, Menlo, monospace; }
 .pv-box { background: rgba(134, 198, 51, 0.08); border: 1px solid rgba(134, 198, 51, 0.35); border-radius: 14px; padding: 14px 16px; }
 .pv-box .row2 { margin-top: 12px; }
 .pv-box .hint { margin-top: 8px; }
+/* Traffic tab: click a link to copy it */
+.lk-cell { display: inline-flex; align-items: center; gap: 8px; max-width: 340px; padding: 6px 8px 6px 10px; border-radius: 8px; border: 1.5px solid var(--line); background: #121212; color: var(--ink-2); font: 500 0.82rem var(--body); cursor: pointer; text-align: left; }
+.lk-cell span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.lk-cell b { flex: none; font-size: 0.75rem; color: var(--green); }
+.lk-cell:hover, .lk-cell:focus-visible { border-color: var(--green); color: var(--ink); outline: none; }
+.lk-cell.is-copied { border-color: var(--green); }

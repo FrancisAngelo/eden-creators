@@ -573,8 +573,8 @@ dialog.signin::backdrop { background: rgba(0, 0, 0, 0.7); }
 .accts b { color: var(--ink); margin-right: 4px; }
 .q-panel .found { margin-top: 28px; padding-top: 0; border-top: 0; }
 .lb-sub { margin-top: 36px; font-size: 1.15rem; }
-#panel-join .tag-card { margin-bottom: 4px; }
-#panel-join .accts, #panel-join .found { margin-bottom: 8px; }
+.q-start .tag-card { margin-bottom: 4px; }
+.q-start .accts, .q-start .found { margin-bottom: 8px; }
 .lb li.lb-empty { display: block; }
 .step-link { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: var(--green); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .step-link:hover { color: var(--ink); }
@@ -667,3 +667,15 @@ html, body { overflow-x: clip; }
 .submit-link .btn { margin-top: 4px; }
 .submit-link .msg:empty { display: none; }
 .submit-link .msg { margin-top: 12px; }
+
+/* How to join, right under the campaign banner */
+.q-start { padding: clamp(28px, 4vw, 44px) 0 8px; scroll-margin-top: 70px; }
+.q-start > .wrap > h2 { margin-bottom: 10px; }
+.q-start .intro { color: var(--ink-2); max-width: 65ch; margin: 0 0 4px; }
+.q-start .found { margin-top: 28px; padding: 0; border-top: 0; }
+.submit-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-top: 26px; }
+/* Submit pop-up */
+dialog.submit-dlg { width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 40px); overflow-y: auto; }
+dialog.submit-dlg .field { margin-bottom: 14px; }
+dialog.submit-dlg .check-line { margin-bottom: 16px; }
+dialog.submit-dlg #link-form > p:first-child { position: relative; }
