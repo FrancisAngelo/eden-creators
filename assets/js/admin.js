@@ -769,8 +769,8 @@ async function signups() {
     <div class="toolbar"><select id="sg-q">${qOptions(S.sigQuest)}</select><span class="grow"></span><button class="btn btn-ghost btn-sm" id="sg-csv" type="button">Download CSV</button></div>
     ${q ? `<div class="tiles"><div class="tile"><div class="l">Link opens</div><div class="v">${num(tot.clicks)}</div></div><div class="tile"><div class="l">Sign-ups</div><div class="v">${num(tot.signups)}</div><div class="s">${tot.clicks ? ((tot.signups / tot.clicks) * 100).toFixed(1) + "% of opens" : "No opens yet"}</div></div>
       <div class="tile"><div class="l">Cost per sign-up</div><div class="v">${tot.signups && rewardsSummary(q.rewards).cash ? money(rewardsSummary(q.rewards).cash / tot.signups) : "–"}</div><div class="s">Full cash budget ÷ sign-ups</div></div></div>` : ""}
-    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Creator</th><th>Link code</th><th class="r">Opens</th><th class="r">Sign-ups</th><th class="r">Rate</th><th class="r">Purchases</th><th class="r">Approved videos</th><th class="r">Engagement</th></tr></thead><tbody>
-    ${rows.map((r) => `<tr><td><b>${esc(r.p.display_name || "Creator")}</b><div class="faint small">${esc(r.p.email || "")}</div></td><td class="small"><code>${esc(r.l.ref_code)}</code></td><td class="r">${num(r.l.clicks)}</td><td class="r"><b>${num(r.l.signups)}</b></td><td class="r">${Number(r.l.clicks) ? ((r.l.signups / r.l.clicks) * 100).toFixed(1) + "%" : "–"}</td><td class="r">${num(r.l.purchases || 0)}</td><td class="r">${num(r.videos)}</td><td class="r">${num(r.eng)}</td></tr>`).join("") || '<tr><td colspan="8" class="faint" style="padding:24px">No creators have joined this campaign yet.</td></tr>'}
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Creator</th><th>Link code</th><th class="r">Opens</th><th class="r">Sign-ups</th><th class="r">Rate</th><th class="r">Purchases</th><th class="r">Approved videos</th><th class="r">Engagement</th><th></th></tr></thead><tbody>
+    ${rows.map((r) => `<tr><td><b>${esc(r.p.display_name || "Creator")}</b><div class="faint small">${esc(r.p.email || "")}</div></td><td class="small"><code>${esc(r.l.ref_code)}</code></td><td class="r">${num(r.l.clicks)}</td><td class="r"><b>${num(r.l.signups)}</b></td><td class="r">${Number(r.l.clicks) ? ((r.l.signups / r.l.clicks) * 100).toFixed(1) + "%" : "–"}</td><td class="r">${num(r.l.purchases || 0)}</td><td class="r">${num(r.videos)}</td><td class="r">${num(r.eng)}</td><td class="r">${Number(r.l.signups) || Number(r.l.purchases) ? `<button class="btn btn-ghost btn-sm" type="button" data-sg-edit="${esc(r.l.ref_code)}">Edit</button>` : ""}</td></tr>`).join("") || '<tr><td colspan="9" class="faint" style="padding:24px">No creators have joined this campaign yet.</td></tr>'}
     </tbody></table></div></section>
   <section class="card"><h2>Add sign-ups from a sheet</h2><p class="hint">For products that can't report sign-ups automatically yet. One line each: link code, then either the user's ID (counted once, duplicates skipped) or a number of sign-ups. Add "purchase" at the end for purchases.</p>
     <textarea id="sg-paste" class="input" rows="5" placeholder="${esc(rows[0]?.l.ref_code || "a1b2c3d4")}, user_8812&#10;${esc(rows[1]?.l.ref_code || "e5f6a7b8")}, 12"></textarea>
@@ -796,6 +796,7 @@ Content-Type: application/json
 { "p_key": "${esc(key || "SECRET_KEY")}", "p_ref": "CODE_FROM_URL", "p_event": "signup", "p_external_id": "THE_USER_ID", "p_platform": "UTM_SOURCE_FROM_URL" }</pre>
     <p class="hint">Use <code>"p_event": "purchase"</code> and <code>"p_amount"</code> for paid upgrades. The same user ID is only counted once per brand. Send <code>"p_platform"</code> (the <code>utm_source</code> the visitor arrived with) so sign-ups show up by platform.</p></section>` : ""}`;
   $("#sg-q").onchange = (e) => { S.sigQuest = e.target.value; S.newKey = null; signups(); };
+  $$("[data-sg-edit]").forEach((b) => (b.onclick = () => { const r = rows.find((x) => x.l.ref_code === b.dataset.sgEdit); editSignups(r.l.ref_code, r.p.display_name || "Creator"); }));
   const bkNew = $("#bk-new"); if (bkNew) bkNew.onclick = async () => {
     if (keyAt && !confirm(`Make a new key for ${brand.name}? The current key stops working right away, so the product team must switch to the new one.`)) return;
     bkNew.disabled = true;
@@ -831,6 +832,29 @@ Content-Type: application/json
   ["u-url", "u-src", "u-med", "u-camp", "u-cont"].forEach((id) => $("#" + id).addEventListener("input", build));
   build();
   $("#u-copy").onclick = async () => { const v = $("#u-out").value; if (!v) { $("#u-msg").className = "msg err"; $("#u-msg").textContent = "Add a page link, source, and medium first."; return; } try { await navigator.clipboard.writeText(v); } catch (e) { $("#u-out").select(); document.execCommand("copy"); } toast("Link copied"); };
+}
+
+/* List one creator link's sign-ups, so wrong or test ones can be deleted */
+async function editSignups(code, name) {
+  let dlg = adminDialog(`<h2>Sign-ups for ${esc(name)}</h2><p class="small">Link code <code>${esc(code)}</code></p><p class="muted" style="margin-top:14px">Loading…</p>`);
+  let list = [];
+  try { list = await admin.conversions(code); } catch (e) { dlg = adminDialog(`<h2>Sign-ups for ${esc(name)}</h2><p class="msg err">Couldn't load: ${esc(e.message)}</p>`); return; }
+  const sel = new Set(), changed = { n: 0 };
+  const draw = () => {
+    dlg = adminDialog(`<h2>Sign-ups for ${esc(name)}</h2><p class="small">Link code <code>${esc(code)}</code>. Tick the ones to remove, for example test or duplicate sign-ups.</p>
+      ${list.length ? `<div class="tbl-wrap sg-list" style="margin-top:14px"><table class="tbl"><thead><tr><th><input type="checkbox" id="sg-all" aria-label="Select all"></th><th>Type</th><th>User ID</th><th>Added by</th><th>When</th></tr></thead><tbody>
+        ${list.map((c) => `<tr><td><input type="checkbox" data-cid="${esc(c.id)}" ${sel.has(String(c.id)) ? "checked" : ""} aria-label="Select"></td><td>${c.event === "purchase" ? "Purchase" : "Sign-up"}${c.amount ? ` · ${money(c.amount)}` : ""}</td><td class="small">${esc(c.external_id || "–")}</td><td class="small">${esc({ postback: "Product (automatic)", import: "Pasted in admin", manual: "Admin" }[c.source] || c.source || "")}</td><td class="small faint">${esc(fmtWhen(c.created_at))}</td></tr>`).join("")}
+      </tbody></table></div>` : '<p class="muted" style="margin-top:14px">No sign-ups left on this link.</p>'}
+      <div style="display:flex;gap:10px;margin-top:18px;align-items:center"><button class="btn btn-ghost" type="button" data-close>Done</button>${list.length ? `<button class="btn danger-btn" type="button" id="sg-del" ${sel.size ? "" : "disabled"}>Delete ${sel.size || ""} selected</button>` : ""}</div>`);
+    dlg.onclose = () => { if (changed.n) load().then(() => show("signups")); };
+    $$("[data-cid]", dlg).forEach((c) => (c.onchange = () => { c.checked ? sel.add(c.dataset.cid) : sel.delete(c.dataset.cid); draw(); }));
+    const all = $("#sg-all", dlg); if (all) { all.checked = sel.size === list.length; all.onchange = () => { sel.clear(); if (all.checked) list.forEach((c) => sel.add(String(c.id))); draw(); }; }
+    const del = $("#sg-del", dlg); if (del && sel.size) armDelete(del, `Click again to delete ${sel.size}`, async () => {
+      const ids = list.filter((c) => sel.has(String(c.id))).map((c) => c.id);
+      await admin.deleteConversions(ids); changed.n += ids.length; list = list.filter((c) => !sel.has(String(c.id))); sel.clear(); toast(`Deleted ${ids.length}`); draw();
+    });
+  };
+  draw();
 }
 
 /* ---------------- Payouts ---------------- */
@@ -898,18 +922,64 @@ function creators() {
   const rows = S.creators.map((p) => ({ p, quests: S.joins.filter((j) => j.user_id === p.id).length, subs: S.subs.filter((s) => s.user_id === p.id), }));
   $("#panel").innerHTML = `<section class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2>Creators</h2><button class="btn btn-ghost btn-sm" id="cr-csv" type="button">Download CSV</button></div><p class="hint">Everyone who has signed in. Emails are only visible to admins.</p>
     <div class="toolbar"><input class="grow" id="cr-q" type="search" placeholder="Search name, email, or handle"></div>
-    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Creator</th><th>Email</th><th>Socials</th><th class="r">Campaigns</th><th class="r">Videos</th><th class="r">Approved</th><th class="r">Engagement</th><th>Joined</th></tr></thead><tbody id="cr-body"></tbody></table></div></section>`;
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Creator</th><th>Email</th><th>Socials</th><th class="r">Campaigns</th><th class="r">Videos</th><th class="r">Approved</th><th class="r">Engagement</th><th>Joined</th><th></th></tr></thead><tbody id="cr-body"></tbody></table></div></section>`;
   const draw = () => {
     const q = $("#cr-q").value.toLowerCase();
     $("#cr-body").innerHTML = rows.filter((r) => !q || [r.p.display_name, r.p.email, r.p.handle].join(" ").toLowerCase().includes(q)).map((r) => {
       const ok = r.subs.filter((s) => s.status === "approved" || s.status === "featured");
       return `<tr><td><b>${esc(r.p.display_name || "Creator")}</b>${r.p.handle ? `<div class="faint small">@${esc(r.p.handle)}</div>` : ""}</td><td class="small">${esc(r.p.email || "")}</td>
         <td class="small">${["tiktok", "instagram", "facebook", "youtube", "threads", "x"].filter((k) => r.p[k]).map((k) => `${k === "x" ? "X" : k[0].toUpperCase() + k.slice(1)}: ${esc(r.p[k])}`).join("<br>") || '<span class="faint">None</span>'}</td>
-        <td class="r">${num(r.quests)}</td><td class="r">${num(r.subs.length)}</td><td class="r">${num(ok.length)}</td><td class="r">${num(ok.reduce((a, s) => a + engTotal(s.engagement), 0))}</td><td class="small faint">${r.p.created_at ? esc(fmtDate(r.p.created_at)) : ""}</td></tr>`;
-    }).join("") || '<tr><td colspan="8" class="faint">No creators yet.</td></tr>';
+        <td class="r">${num(r.quests)}</td><td class="r">${num(r.subs.length)}</td><td class="r">${num(ok.length)}</td><td class="r">${num(ok.reduce((a, s) => a + engTotal(s.engagement), 0))}</td><td class="small faint">${r.p.created_at ? esc(fmtDate(r.p.created_at)) : ""}</td>
+        <td class="r nowrap"><button class="btn btn-ghost btn-sm" type="button" data-edit-cr="${esc(r.p.id)}">Edit</button> <button class="btn btn-ghost btn-sm danger" type="button" data-del-cr="${esc(r.p.id)}">Delete</button></td></tr>`;
+    }).join("") || '<tr><td colspan="9" class="faint">No creators yet.</td></tr>';
+    $$("[data-edit-cr]").forEach((b) => (b.onclick = () => editCreator(S.creators.find((p) => p.id === b.dataset.editCr))));
+    $$("[data-del-cr]").forEach((b) => (b.onclick = () => deleteCreatorDialog(rows.find((r) => r.p.id === b.dataset.delCr))));
   };
   draw(); $("#cr-q").oninput = draw;
   $("#cr-csv").onclick = () => csv([["Name", "Email", "Handle", "TikTok", "Instagram", "Facebook", "YouTube", "Threads", "X", "Quests", "Videos"], ...rows.map((r) => [r.p.display_name, r.p.email, r.p.handle, r.p.tiktok, r.p.instagram, r.p.facebook, r.p.youtube, r.p.threads, r.p.x, r.quests, r.subs.length])], "grove.csv");
+}
+function editCreator(p) {
+  if (!p) return;
+  const dlg = adminDialog(`<h2>Edit creator</h2><p class="small">${esc(p.email || "")}</p>
+    <form id="ec-form" novalidate style="margin-top:16px">
+      <div class="row2"><div class="field"><label for="ec-name">Display name</label><input id="ec-name" name="display_name" maxlength="60" value="${esc(p.display_name || "")}" required></div>
+      <div class="field"><label for="ec-handle">Handle</label><input id="ec-handle" name="handle" maxlength="30" value="${esc(p.handle || "")}" placeholder="optional"></div></div>
+      <div class="row2">${SOCIALS.map(([k, l]) => `<div class="field"><label for="ec-${k}">${l}</label><input id="ec-${k}" name="${k}" value="${esc(p[k] || "")}"></div>`).join("")}</div>
+      <button class="btn" type="submit" style="width:100%">Save changes</button><p class="msg" id="ec-msg" role="status"></p>
+    </form>`);
+  $("#ec-form", dlg).onsubmit = async (e) => {
+    e.preventDefault(); const fd = Object.fromEntries(new FormData(e.target).entries()), msg = $("#ec-msg", dlg);
+    if (!fd.display_name.trim()) { msg.className = "msg err"; msg.textContent = "Add a display name."; return; }
+    msg.className = "msg"; msg.textContent = "Saving…";
+    try { await admin.updateCreator(p.id, fd); dlg.close(); toast("Creator updated"); await load(); show("creators"); }
+    catch (err) { msg.className = "msg err"; msg.textContent = "Couldn't save: " + err.message; }
+  };
+}
+function deleteCreatorDialog(r) {
+  if (!r) return;
+  const p = r.p, links = S.links.filter((l) => l.user_id === p.id), signups = links.reduce((a, l) => a + Number(l.signups || 0), 0);
+  const dlg = adminDialog(`<h2>Delete ${esc(p.display_name || "this creator")}?</h2>
+    <p>This permanently deletes their account (${esc(p.email || "no email")}) and everything tied to it. It can't be undone.</p>
+    <ul class="del-list"><li>${num(r.quests)} campaign${r.quests === 1 ? "" : "s"} joined, with their creator links</li><li>${num(r.subs.length)} submitted video${r.subs.length === 1 ? "" : "s"} and their engagement numbers</li><li>${num(signups)} sign-up${signups === 1 ? "" : "s"} credited to their links</li></ul>
+    <div style="display:flex;gap:10px;margin-top:18px"><button class="btn btn-ghost" type="button" data-close>Cancel</button><button class="btn danger-btn" type="button" id="dc-go">Delete creator</button></div>`);
+  armDelete($("#dc-go", dlg), "Click again to delete", async () => { await admin.deleteCreator(p.id); dlg.close(); toast("Creator deleted"); await load(); show("creators"); });
+}
+
+/* Small pop-up for admin edits */
+function adminDialog(html) {
+  let dlg = $("#adm-dlg");
+  if (!dlg) { dlg = document.createElement("dialog"); dlg.id = "adm-dlg"; dlg.className = "signin adm-dlg"; document.body.appendChild(dlg); }
+  dlg.innerHTML = `<button class="x-btn" type="button" aria-label="Close" data-close>×</button><div class="signin-body">${html}</div>`;
+  dlg.onclick = (ev) => { if (ev.target === dlg || ev.target.closest("[data-close]")) dlg.close(); };
+  if (!dlg.open) dlg.showModal();
+  return dlg;
+}
+// Two-step delete button: first click arms it, second click within 3 seconds runs it
+function armDelete(b, label, run) {
+  b.onclick = async () => {
+    if (b.dataset.armed !== "1") { b.dataset.armed = "1"; const was = b.textContent; b.textContent = label; setTimeout(() => { if (b.isConnected && b.dataset.armed === "1") { b.dataset.armed = ""; b.textContent = was; } }, 3000); return; }
+    b.disabled = true; try { await run(); } catch (e) { toast(e.message); b.disabled = false; b.dataset.armed = ""; }
+  };
 }
 
 /* ---------------- Team ---------------- */

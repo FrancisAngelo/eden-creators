@@ -662,6 +662,29 @@ export const admin = {
     const staff = new Set(team.map((a) => a.user_id));
     return ps.filter((p) => !staff.has(p.id));
   },
+  async updateCreator(id, fields) {
+    const clean = {};
+    ["display_name", "handle", "tiktok", "instagram", "facebook", "youtube", "threads", "x"].forEach((k) => { if (k in fields) clean[k] = String(fields[k] || "").trim() || (k === "display_name" ? "" : null); });
+    if (clean.handle) clean.handle = clean.handle.replace(/^@/, "").toLowerCase();
+    if (DEMO) { Object.assign(db().profiles.find((p) => p.id === id) || {}, clean); save(); return; }
+    const c = await client(); must(await c.from("profiles").update(clean).eq("id", id));
+  },
+  async deleteCreator(id) {
+    if (DEMO) { const d = db(), codes = new Set(d.joins.filter((j) => j.user_id === id).map((j) => j.ref_code)), subs = new Set(d.submissions.filter((x) => x.user_id === id).map((x) => x.id));
+      d.profiles = d.profiles.filter((p) => p.id !== id); d.joins = d.joins.filter((j) => j.user_id !== id); d.submissions = d.submissions.filter((x) => x.user_id !== id);
+      d.engagement = d.engagement.filter((e) => !subs.has(e.submission_id)); d.conversions = d.conversions.filter((x) => !codes.has(x.ref_code)); save(); return; }
+    const c = await client(); const { error } = await c.rpc("admin_delete_creator", { p_user: id });
+    if (error) throw new Error(/admin_delete_creator|function/i.test(error.message) && /not find|does not exist/i.test(error.message) ? "Deleting creators isn't set up yet: run supabase/delete-creator.sql in Supabase first." : error.message);
+  },
+  async conversions(refCode) {
+    if (DEMO) return db().conversions.filter((x) => x.ref_code === refCode).slice().sort((a, b) => (a.created_at > b.created_at ? -1 : 1));
+    const c = await client(); return must(await c.from("conversions").select("id, event, external_id, amount, source, created_at").eq("ref_code", refCode).order("created_at", { ascending: false }).limit(2000));
+  },
+  async deleteConversions(ids) {
+    if (!ids.length) return;
+    if (DEMO) { const d = db(), set = new Set(ids); d.conversions = d.conversions.filter((x) => !set.has(x.id)); save(); return; }
+    const c = await client(); must(await c.from("conversions").delete().in("id", ids));
+  },
   async joins() {
     if (DEMO) return db().joins;
     const c = await client(); return must(await c.from("quest_joins").select("*").limit(5000));

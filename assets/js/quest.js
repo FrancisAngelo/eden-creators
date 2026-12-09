@@ -40,7 +40,7 @@ async function main() {
   loadBoard(); loadVideos(); if (JOINED) { loadMine(); loadLink(); }
 }
 
-const TABS = [["prizes", "Prizes & perks"], ["leaderboard", "Leaderboard"], ["can-do", "What it can do"], ["rules", "Rules"], ["videos", "Creator videos"], ["submit", "Your link & videos"], ["faq", "FAQ"]];
+const TABS = [["join", "How to join"], ["prizes", "Prizes & perks"], ["leaderboard", "Leaderboard"], ["can-do", "What it can do"], ["rules", "Rules"], ["videos", "Creator videos"], ["submit", "Your link & videos"], ["faq", "FAQ"]];
 const D = () => Q.details || {};
 const pair = (line) => { const i = line.indexOf(":"); return i > 0 ? [line.slice(0, i).trim(), line.slice(i + 1).trim()] : [line.trim(), ""]; };
 const list = (v) => (Array.isArray(v) ? v : String(v || "").split("\n")).map((x) => String(x).trim()).filter(Boolean);
@@ -87,11 +87,11 @@ function render() {
       </aside>`}
     </div>
   </section>
-  <section class="q-start" id="join" aria-label="How to join"><div class="wrap">${joinHTML()}</div></section>
   <nav class="q-tabs" aria-label="Campaign sections"><div class="wrap" role="tablist">
     ${tabs.map(([k, l]) => `<button class="q-tab ${k === "submit" ? "is-submit" : ""}" role="tab" type="button" id="tab-${k}" aria-controls="panel-${k}" data-tab="${k}">${esc(l)}</button>`).join("")}
   </div></nav>
   <div class="q-body"><div class="wrap">
+    <section class="q-panel" role="tabpanel" id="panel-join" aria-labelledby="tab-join">${joinHTML()}</section>
     <section class="q-panel" role="tabpanel" id="panel-prizes" aria-labelledby="tab-prizes">${prizesHTML()}</section>
     <section class="q-panel" role="tabpanel" id="panel-leaderboard" aria-labelledby="tab-leaderboard"><h2>Leaderboard</h2>
       <p class="intro">${Q.rank_by === "views" ? `Ranked by total views across each creator's approved videos. ${tip("No buying views. We compare likes, comments, and shares with the view count, and check for bots. Videos with bought or botted views are rejected, and the creator can lose all rewards.", "Fair play")}` : Q.rank_by === "signups" ? "Ranked by sign-ups through each creator's link." : "Ranked by total engagement (views, likes, comments, shares, and saves) across each creator's approved videos."}</p>
@@ -151,9 +151,8 @@ function showTab(k, push) {
   if (k === "mylink") k = "submit";
   if (k === "videos") k = "leaderboard";
   if (HT() && (k === "submit" || k === "post")) k = "join";
-  if (k === "join") { const sec = $("#join"); if (!$$(".q-tab").some((b) => b.getAttribute("aria-selected") === "true")) showTab("prizes", false); if (sec && (push || location.hash === "#join")) sec.scrollIntoView({ behavior: push ? "smooth" : "auto" }); if (push) history.replaceState(null, "", "#join"); return; }
   const ok = $$(".q-tab").map((b) => b.dataset.tab);
-  if (!ok.includes(k)) k = "prizes";
+  if (!ok.includes(k)) k = ok[0] || "join";
   $$(".q-tab").forEach((b) => { const on = b.dataset.tab === k; b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1; });
   $$(".q-panel").forEach((p) => (p.hidden = p.id !== "panel-" + k));
   if (push) { history.replaceState(null, "", "#" + k); const body = $(".q-body"); if (body) { const top = body.getBoundingClientRect().top; if (top < 120 || top > innerHeight * 0.75) window.scrollTo({ top: Math.max(0, top + scrollY - 124), behavior: "smooth" }); } }
